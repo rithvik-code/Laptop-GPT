@@ -24,3 +24,8 @@ metrics.csv
 # OS
 .DS_Store
 Thumbs.db
+models/
+server_final.log
+
+# API keys (.env.example is the template; .env stays local)
+.env

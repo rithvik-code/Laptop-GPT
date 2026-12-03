@@ -1899,3 +1899,502 @@ select {
     transform: none;
   }
 }
+/* ==========================================================================
+   AGENT CONSOLES — one per rift panel, opened in place
+   ========================================================================== */
+
+.rift-cta {
+  appearance: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.rift-cta.is-on {
+  border-color: var(--a);
+  box-shadow: 0 0 0 1px rgba(94, 242, 255, 0.16), 0 18px 50px rgba(0, 0, 0, 0.42);
+}
+
+.rift-panel.has-console .rift-art {
+  opacity: 0.14;
+  transition: opacity 0.35s var(--ease);
+}
+
+.nav-console {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, transform 0.25s var(--ease);
+}
+
+.nav-console:hover {
+  color: var(--ink);
+  border-color: var(--a);
+  transform: rotate(90deg);
+}
+
+.agent-console {
+  position: fixed;
+  right: clamp(20px, 6vw, 64px);
+  bottom: 108px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: min(430px, 92vw);
+  max-height: min(58vh, 520px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(13, 17, 33, 0.96), rgba(4, 5, 11, 0.985));
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
+  pointer-events: auto;
+}
+
+.agent-console[hidden] {
+  display: none;
+}
+
+.agent-console.is-open {
+  opacity: 1;
+  transform: none;
+}
+
+.agent-console.is-speaking {
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(94, 242, 255, 0.38);
+}
+
+.ac-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.035), transparent);
+}
+
+.ac-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--a);
+  box-shadow: 0 0 10px var(--a);
+  flex: none;
+}
+
+.agent-console.is-busy .ac-dot {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.ac-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ac-id b {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.ac-id small {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ac-close:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.ac-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 96px;
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.ac-msg {
+  display: flex;
+}
+
+.ac-user {
+  justify-content: flex-end;
+}
+
+.ac-text {
+  max-width: 86%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ac-user .ac-text {
+  border: 1px solid rgba(94, 242, 255, 0.22);
+  border-bottom-right-radius: 4px;
+  background: rgba(94, 242, 255, 0.12);
+  color: #eaf6ff;
+}
+
+.ac-agent .ac-text {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom-left-radius: 4px;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(226, 232, 255, 0.86);
+}
+
+.ac-code {
+  max-height: 200px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.5);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: #cfe9ff;
+  overflow: auto;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.ac-run {
+  border: 1px solid rgba(200, 255, 77, 0.16);
+  border-radius: 12px;
+  background: rgba(200, 255, 77, 0.04);
+  overflow: hidden;
+}
+
+.ac-run-label {
+  display: block;
+  padding: 7px 12px;
+  border-bottom: 1px solid rgba(200, 255, 77, 0.14);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(200, 255, 77, 0.8);
+}
+
+.ac-out {
+  margin: 0;
+  padding: 9px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: rgba(226, 232, 255, 0.82);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ac-shot {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.ac-shot img {
+  display: block;
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.ac-shot figcaption,
+.ac-note {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+
+.ac-note {
+  margin: 0;
+  padding-left: 2px;
+}
+
+.ac-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 10px;
+}
+
+.ac-chip {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ac-chip:hover {
+  color: var(--ink);
+  border-color: var(--a);
+}
+
+.ac-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ac-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.ac-input:focus {
+  border-color: var(--a);
+}
+
+.ac-input::placeholder {
+  color: rgba(226, 232, 255, 0.35);
+}
+
+.ac-send {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #05060b;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.ac-send:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.ac-audio-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+
+.ac-voice {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.ac-mini {
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.ac-mini:hover {
+  color: var(--ink);
+  border-color: var(--a);
+}
+
+.ac-replay {
+  display: flex;
+}
+
+.rift--static .agent-console {
+  position: absolute;
+  right: 0;
+  bottom: 28px;
+  max-height: min(60vh, 460px);
+}
+
+@media (max-width: 1000px) {
+  .agent-console {
+    right: 20px;
+    width: min(420px, calc(100vw - 40px));
+    max-height: min(62vh, 500px);
+  }
+}
+
+@media (max-width: 760px) {
+  .agent-console {
+    left: 16px;
+    right: 16px;
+    bottom: 84px;
+    width: auto;
+    max-height: 62svh;
+  }
+
+  .ac-log {
+    padding: 12px;
+  }
+
+  .ac-text {
+    font-size: 12.5px;
+  }
+
+  .ac-voice {
+    font-size: 9.5px;
+  }
+}
+
+/* --- local model agent console extras --- */
+.ac-engine {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.ac-thinking .ac-text {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.ac-dots {
+  display: inline-flex;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.ac-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--a);
+  animation: acDot 1.1s ease-in-out infinite;
+}
+
+.ac-dots i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.ac-dots i:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+@keyframes acDot {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+
+.ac-audio-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 0;
+}
+
+.ac-mic {
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.ac-mic:hover {
+  color: var(--ink);
+  border-color: var(--a);
+}
+
+.ac-mic.is-recording {
+  border-color: #ff4ecd;
+  color: #ff4ecd;
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+.ac-glance {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-audio {
+  display: flex;
+  padding: 2px 0;
+}
+
+.ac-wav {
+  width: 100%;
+  height: 34px;
+}

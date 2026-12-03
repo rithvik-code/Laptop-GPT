@@ -310,7 +310,7 @@ def _arithmetic(low: str) -> str | None:
         expr = low
     if not expr:
         return None
-    expr = expr.replace("^", "**").replace("%", "/100*0+" if False else "%")
+    expr = expr.replace("^", "**")
     if not re.search(r"[0-9]", expr):
         return None
     try:

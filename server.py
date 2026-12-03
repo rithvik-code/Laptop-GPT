@@ -37,6 +37,16 @@ from gpt.config import GPTConfig
 from gpt.model import GPT
 from gpt.tokenizer import load_tokenizer
 from gpt.router import route_intent, generate_image, transcribe_audio, synthesize_speech, research_topic  # noqa: F401
+from gpt.agents import AGENT_NAMES, run_agent
+from gpt import models as local
+
+
+def _history(items):
+    return [{"role": item.role, "content": item.content} for item in items]
+
+
+def _engine(agent: str) -> str:
+    return local.engine_label(agent)
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -177,6 +187,8 @@ def api_info() -> dict[str, Any]:
         "ready": True,
         "checkpoint": str(_state["path"]),
         "sft": chat_checkpoint_path() is not None,
+        "engines": local.status(),
+        "cloud": local.cloud_status(),
         "chat_checkpoint": str(chat_checkpoint_path()) if chat_checkpoint_path() else None,
         "model": {
             "params": sum(p.numel() for p in model.parameters()),
@@ -392,108 +404,296 @@ def api_chat(req: ChatRequest) -> dict[str, Any]:
 
 @app.post("/api/generate-image")
 def api_generate_image(req: ImageRequest) -> dict[str, Any]:
-    """Generate an image using Stable Diffusion (CPU, free)."""
+    """Render an image with SD-Turbo on this CPU."""
+    prompt = (req.prompt or "").strip()
+    if not prompt:
+        return {"image_base64": None, "prompt": prompt, "error": "no prompt", "engine": None}
     try:
-        from gpt.router import generate_image as _gen_img
-        result = _gen_img(
-            prompt=req.prompt,
-            negative_prompt=req.negative_prompt or "",
-            width=req.width,
-            height=req.height,
-            num_inference_steps=req.num_inference_steps,
-        )
-        if result.get("error"):
-            # If local SD fails, check if OpenAI key is available for DALL-E fallback
-            import os as _os
-            if _os.environ.get("OPENAI_API_KEY"):
-                # Return error suggesting API fallback; UI can handle it
-                return {
-                    "image_base64": None,
-                    "prompt": req.prompt,
-                    "error": result["error"] + " (use DALL‑E 3 API if needed)",
-                    "fallback_available": True,
-                }
-            return {
-                "image_base64": None,
-                "prompt": req.prompt,
-                "error": result["error"],
-                "fallback_available": False,
-            }
+        encoded, seconds = local.paint(prompt, steps=req.num_inference_steps)
         return {
-            "image_base64": result["image_base64"],
-            "prompt": req.prompt,
+            "image_base64": encoded,
+            "prompt": prompt,
             "error": None,
+            "engine": f"SD-Turbo · {seconds:.1f}s on CPU",
         }
-    except Exception as e:
+    except Exception as exc:  # noqa: BLE001
         return {
             "image_base64": None,
-            "prompt": req.prompt,
-            "error": f"Image generation error: {e}",
+            "prompt": prompt,
+            "error": f"image model unavailable: {exc}",
+            "engine": None,
         }
 
 
 @app.post("/api/stt")
 def api_stt(req: STTRequest) -> dict[str, Any]:
-    """Transcribe audio using faster-whisper (CPU, free)."""
+    """Transcribe recorded audio with faster-whisper (small, int8) on this CPU."""
+    if not req.audio_base64:
+        return {"text": "", "language": "en", "error": "No audio data provided"}
+    import base64 as _base64
+    import os as _os
+    import tempfile as _tempfile
+
     try:
-        from gpt.router import transcribe_audio as _stt
-        # If audio_base64, write to temp file then transcribe
-        import base64, tempfile, os
-        audio_data = base64.b64decode(req.audio_base64) if req.audio_base64 else b""
-        if not audio_data:
-            return {"text": "", "language": "en", "error": "No audio data provided"}
-        tmp_path = f"/tmp/s2t_{int(time.time())}.wav"
-        with open(tmp_path, "wb") as f:
-            f.write(audio_data)
-        result = _stt(tmp_path)
-        # Clean up temp file
+        data = _base64.b64decode(req.audio_base64)
+    except Exception as exc:  # noqa: BLE001
+        return {"text": "", "language": "en", "error": f"bad base64: {exc}"}
+
+    handle = _tempfile.NamedTemporaryFile(prefix="stt_", suffix=".webm", delete=False)
+    try:
+        handle.write(data)
+        handle.close()
+        result = local.transcribe(handle.name)
+        return {
+            "text": result["text"],
+            "language": result["language"],
+            "error": None,
+            "engine": "faster-whisper small · on device",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"text": "", "language": "en", "error": f"STT error: {exc}", "engine": None}
+    finally:
         try:
-            os.unlink(tmp_path)
-        except Exception:
+            _os.unlink(handle.name)
+        except OSError:
             pass
-        if result.get("error"):
-            return {"text": "", "language": result.get("language", "en"), "error": result["error"]}
-        return {"text": result["text"], "language": result.get("language", "en"), "error": None}
-    except Exception as e:
-        return {"text": "", "language": "en", "error": f"STT error: {e}"}
 
 
 @app.post("/api/tts")
 def api_tts(req: TTSRequest) -> dict[str, Any]:
-    """Synthesize speech from text using MeloTTS (CPU, free)."""
+    """Speak text with Piper on this CPU; returns wav base64."""
+    import base64 as _base64
+
+    text = (req.text or "").strip()
+    if not text:
+        return {"audio_base64": None, "text": text, "error": "No text provided", "engine": None}
     try:
-        from gpt.router import synthesize_speech as _tts
-        result = _tts(text=req.text or "No text provided")
-        if result.get("error"):
-            return {"audio_path": None, "text": req.text, "error": result["error"]}
-        # Return base64-encoded audio for UI compatibility
-        import base64, os
-        audio_path = result.get("audio_path", "")
-        if not audio_path or not os.path.exists(audio_path):
-            return {"audio_base64": None, "text": req.text, "error": "Audio file not generated"}
-        with open(audio_path, "rb") as f:
-            audio_base64 = base64.b64encode(f.read()).decode("utf-8")
-        # Clean up temp file
-        try:
-            os.unlink(audio_path)
-        except Exception:
-            pass
-        return {"audio_base64": audio_base64, "text": req.text, "error": None}
-    except Exception as e:
-        return {"audio_base64": None, "text": req.text, "error": f"TTS error: {e}"}
+        wav = local.speak(text)
+        return {
+            "audio_base64": _base64.b64encode(wav).decode("ascii"),
+            "text": text,
+            "error": None,
+            "engine": "Piper · on device",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "audio_base64": None,
+            "text": text,
+            "error": f"TTS unavailable: {exc}",
+            "engine": None,
+        }
 
 
 @app.post("/api/research")
 def api_research(req: ResearchRequest) -> dict[str, Any]:
-    """Research a topic using local GPT + embeddings placeholder."""
+    """Answer from this repo's docs: bge-small retrieval, then Qwen3.5."""
+    topic = (req.topic or "").strip()
+    if not topic:
+        return {"summary": "", "error": "No topic provided", "engine": None}
+    if local.wants_fiction(topic):
+        fallback = run_agent("research", topic, [], model_stats())
+        fallback["engine"] = "local library (rules)"
+        return {"summary": fallback.get("reply", ""), "error": None, **fallback}
     try:
-        from gpt.router import research_topic as _research
-        result = _research(topic=req.topic)
-        if result.get("error"):
-            return {"summary": "", "error": result["error"]}
-        return {"summary": result["summary"], "error": None}
-    except Exception as e:
-        return {"summary": "", "error": f"Research error: {e}"}
+        passages, stream = local.stream_research(topic)
+        if stream is not None:
+            summary = "".join(stream).strip()
+            if summary:
+                return {
+                    "summary": summary,
+                    "error": None,
+                    "engine": local.research_label(),
+                    "sources": sorted({item["source"] for item in passages}),
+                }
+    except Exception as exc:  # noqa: BLE001
+        print(f"research model unavailable: {exc}", flush=True)
+
+    fallback = run_agent("research", topic, [], model_stats())
+    fallback["engine"] = "local library (rules)"
+    return {"summary": fallback.get("reply", ""), "error": None, **fallback}
+
+
+class AgentRequest(BaseModel):
+    agent: str = "chat"
+    message: str = ""
+    history: list[ChatMessage] = Field(default_factory=list)
+
+
+class AgentStreamRequest(AgentRequest):
+    pass
+
+
+def model_stats() -> dict[str, Any]:
+    """Facts about the loaded checkpoint, used by the chat agent's model card."""
+    model = _state.get("model")
+    ckpt = _state.get("ckpt") or {}
+    cfg = getattr(model, "cfg", None)
+    train_cfg = ckpt.get("train_config", {}) or {}
+    return {
+        "params": sum(p.numel() for p in model.parameters()) if model is not None else None,
+        "n_layer": getattr(cfg, "n_layer", None),
+        "n_head": getattr(cfg, "n_head", None),
+        "n_kv_head": getattr(cfg, "n_kv_head", None),
+        "n_embd": getattr(cfg, "n_embd", None),
+        "block_size": getattr(cfg, "block_size", None),
+        "vocab_size": getattr(cfg, "vocab_size", None),
+        "step": ckpt.get("step"),
+        "best_val_loss": ckpt.get("best_val_loss"),
+        "dataset": train_cfg.get("dataset") or "shakespeare",
+        "sft": chat_checkpoint_path() is not None,
+    }
+
+
+def _fallback(agent: str, message: str, history) -> dict[str, Any]:
+    payload = run_agent(agent, message, history, model_stats())
+    payload.setdefault("engine", "local library (rules)")
+    return payload
+
+
+@app.post("/api/agent")
+def api_agent(req: AgentRequest) -> dict[str, Any]:
+    """Run one of the in-page agents. Local models first, rules as a fallback."""
+    agent = (req.agent or "chat").strip().lower()
+    if agent not in AGENT_NAMES:
+        raise HTTPException(status_code=404, detail=f"unknown agent: {agent}")
+    message = req.message or ""
+    history = _history(req.history)
+
+    if agent == "chat":
+        if local.wants_fiction(message):
+            return {"agent": agent, **_fallback("chat", message, history)}
+        try:
+            reply = "".join(local.stream_chat("chat", message, history)).strip()
+            if reply:
+                return {"agent": agent, "reply": reply, "chips": [], "engine": _engine("chat")}
+        except Exception as exc:  # noqa: BLE001
+            print(f"chat model unavailable: {exc}", flush=True)
+        return {"agent": agent, **_fallback("chat", message, history)}
+
+    if agent == "code":
+        try:
+            code, output, label = local.write_code(message, history)
+            if code:
+                return {
+                    "agent": agent,
+                    "reply": "Wrote it, then ran it -- the output below is from this machine.",
+                    "code": code,
+                    "output": output,
+                    "engine": label,
+                    "chips": [],
+                }
+        except Exception as exc:  # noqa: BLE001
+            print(f"code model unavailable: {exc}", flush=True)
+        return {"agent": agent, **_fallback("code", message, history)}
+
+    if agent == "image":
+        prompt = message.strip() or "liquid chrome, violet and cyan"
+        try:
+            encoded, seconds = local.paint(prompt, steps=3)
+            return {
+                "agent": agent,
+                "reply": f'Rendered "{prompt}" on this CPU.',
+                "image_base64": encoded,
+                "note": f"SD-Turbo, 3 steps, {seconds:.1f}s on this machine",
+                "engine": f"SD-Turbo · {seconds:.1f}s",
+                "chips": [],
+            }
+        except Exception as exc:  # noqa: BLE001
+            print(f"image model unavailable: {exc}", flush=True)
+        return {"agent": agent, **_fallback("image", prompt, history)}
+
+    if agent == "audio":
+        text = message.strip()
+        try:
+            import base64 as _base64
+
+            wav = local.speak(text)
+            return {
+                "agent": agent,
+                "reply": f"Speaking it now with the local Piper voice -- {len(text.split())} words.",
+                "audio_base64": _base64.b64encode(wav).decode("ascii"),
+                "note": "Piper en_US-lessac-medium · on device",
+                "engine": "Piper · on device",
+                "chips": [],
+                "speak": text,
+            }
+        except Exception as exc:  # noqa: BLE001
+            print(f"speech model unavailable: {exc}", flush=True)
+        return {"agent": agent, **_fallback("audio", text, history)}
+
+    try:
+        passages, stream = local.stream_research(message)
+        if stream is not None:
+            summary = "".join(stream).strip()
+            if summary:
+                return {
+                    "agent": agent,
+                    "reply": summary,
+                    "note": "grounded in: " + ", ".join(sorted({p["source"] for p in passages})),
+                    "engine": local.research_label(),
+                    "chips": [],
+                }
+    except Exception as exc:  # noqa: BLE001
+        print(f"research model unavailable: {exc}", flush=True)
+    return {"agent": agent, **_fallback("research", message, history)}
+
+
+@app.post("/api/agent/stream")
+def api_agent_stream(req: AgentStreamRequest) -> StreamingResponse:
+    """Token stream for chat and research. Sends {"fallback": true} if no model."""
+    agent = (req.agent or "chat").strip().lower()
+    if agent not in {"chat", "research"}:
+        raise HTTPException(status_code=400, detail="stream supports chat and research")
+    message = req.message or ""
+    history = _history(req.history)
+
+    def frames():
+        if local.wants_fiction(message):
+            yield _sse({"fallback": True})
+            return
+        try:
+            if agent == "research":
+                passages, stream = local.stream_research(message, history)
+                if stream is None:
+                    yield _sse({"fallback": True})
+                    return
+                sources = sorted({p["source"] for p in passages})
+                engine = local.research_label()
+                yield _sse({"meta": {"engine": engine, "sources": sources}})
+                started = time.perf_counter()
+                for token in stream:
+                    yield _sse({"token": token})
+                yield _sse(
+                    {
+                        "done": True,
+                        "engine": engine,
+                        "sources": sources,
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+                    }
+                )
+                return
+
+            engine = _engine("chat")
+            yield _sse({"meta": {"engine": engine}})
+            started = time.perf_counter()
+            for token in local.stream_chat("chat", message, history):
+                yield _sse({"token": token})
+            yield _sse(
+                {
+                    "done": True,
+                    "engine": engine,
+                    "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"stream unavailable: {exc}", flush=True)
+            yield _sse({"fallback": True, "error": str(exc)})
+
+    return StreamingResponse(
+        frames(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/")
@@ -523,6 +723,7 @@ def main() -> None:
     chat = chat_checkpoint_path()
     print(f"chat:       {chat if chat else 'none (chat mode uses the base model)'}")
     print(f"open:       http://{args.host}:{args.port}")
+    local.warm()
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 
