@@ -42,6 +42,10 @@
       <span class="status-dot" id="statusDot"></span>
       <span id="statusText">connecting</span>
     </div>
+    <button class="sidepanel-toggle" aria-label="Open modality panel" id="sidepanelToggle">
+      <span class="sr-only">Modality panel</span>
+      ◈
+    </button>
   </header>
 
   <main id="top">
@@ -261,150 +265,130 @@
       </div>
     </section>
 
-    <!-- ============================ MODALITY TABS ============================ -->
-    <section class="section" id="modality">
-      <div class="section-head reveal">
-        <span class="kicker">05 — multimodal</span>
-        <h2>All modalities, one workspace.</h2>
-        <p class="section-lede">
-          Text, code, images, audio and research — switch between specialized
-          modes. Each runs locally for $0, with optional API fallbacks.
-        </p>
+    <!-- ============================ MODALITY SIDEPANEL ============================ -->
+    <aside class="sidepanel" id="sidepanel" aria-label="Modality panel" role="region">
+      <div class="sidepanel-header">
+        <h3>Modality</h3>
+        <button class="sidepanel-close" aria-label="Close modality panel" id="sidepanelClose">
+          ✕
+        </button>
       </div>
-
-      <div class="modality-tabs">
-        <button class="mod-tab active" data-tab="chat">Chat</button>
-        <button class="mod-tab" data-tab="code">Code</button>
-        <button class="mod-tab" data-tab="image">Image</button>
-        <button class="mod-tab" data-tab="audio">Audio</button>
-        <button class="mod-tab" data-tab="research">Research</button>
+      <div class="sidepanel-tabs">
+        <button class="sidepanel-tab active" data-tab="chat">Chat</button>
+        <button class="sidepanel-tab" data-tab="code">Code</button>
+        <button class="sidepanel-tab" data-tab="image">Image</button>
+        <button class="sidepanel-tab" data-tab="audio">Audio</button>
+        <button class="sidepanel-tab" data-tab="research">Research</button>
       </div>
-
-      <div class="modality-content" id="modChatContent">
-        <!-- Chat area (same as current playground) -->
-        <div class="mod-pane active" id="modChatPane">
-          <div class="offline-banner" id="modOfflineBanner" hidden>
-            Server offline — showing demo output. Run <code>python server.py</code> to go live.
-          </div>
-
-          <label class="field">
-            <span>mode</span>
-            <select id="modMode">
-              <option value="completion">Continue text</option>
-              <option value="chat">Chat</option>
-            </select>
-          </label>
-
-          <label class="field">
-            <span>prompt</span>
-            <textarea id="modPrompt" spellcheck="false">Hello!</textarea>
-          </label>
-
-          <div class="chips" id="modChips">
-            <button type="button" data-prompt="Hello!">Hello!</button>
-            <button type="button" data-prompt="What is your name?">What is your name?</button>
-            <button type="button" data-prompt="Tell me a story">Tell me a story</button>
-            <button type="button" data-prompt="Write a Python function">Write a Python function</button>
-          </div>
-
-          <label class="field slider">
-            <span>max tokens <b id="modMaxTokensVal">120</b></span>
-            <input type="range" id="modMaxTokens" min="20" max="300" step="10" value="120" />
-          </label>
-          <label class="field slider">
-            <span>temperature <b id="modTemperatureVal">0.80</b></span>
-            <input type="range" id="modTemperature" min="0.10" max="1.50" step="0.05" value="0.80" />
-          </label>
-          <label class="field slider">
-            <span>top-k <b id="modTopKVal">50</b></span>
-            <input type="range" id="modTopK" min="0" max="100" step="1" value="50" />
-          </label>
-
-          <button class="btn btn-primary" id="modGenerateBtn">Generate</button>
-
-          <div class="mod-output">
-            <div class="output-head">
-              <span><i class="live-dot"></i> output</span>
-              <span id="modLatency">—</span>
+      <div class="sidepanel-content">
+        <div class="sidepanel-pane active" id="sidepanechatPane">
+          <!-- Chat area -->
+          <div class="sidepanel-form">
+            <div class="offline-banner" id="sidepanelOffline" hidden>
+              Server offline.
             </div>
-            <pre id="modOutput">Press generate to wake the model…</pre>
-            <div class="output-foot">
-              <span id="modModeNote">base model · text completion</span>
-              <span id="modTokenCount">0 tokens</span>
+            <label class="field">
+              <span>mode</span>
+              <select id="sidepanelMode">
+                <option value="completion">Continue text</option>
+                <option value="chat">Chat</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>prompt</span>
+              <textarea id="sidepanelPrompt" spellcheck="false">Hello!</textarea>
+            </label>
+            <div class="sidepanel-chips">
+              <button type="button" data-prompt="Hello!">Hello!</button>
+              <button type="button" data-prompt="What is your name?">What is your name?</button>
+              <button type="button" data-prompt="Tell me a story">Tell me a story</button>
+              <button type="button" data-prompt="Write a Python function">Write a Python function</button>
+            </div>
+            <label class="field slider">
+              <span>max tokens <b id="sidepanelMaxVal">120</b></span>
+              <input type="range" id="sidepanelMax" min="20" max="300" step="10" value="120" />
+            </label>
+            <label class="field slider">
+              <span>temperature <b id="sidepanelTempVal">0.80</b></span>
+              <input type="range" id="sidepanelTemp" min="0.10" max="1.50" step="0.05" value="0.80" />
+            </label>
+            <label class="field slider">
+              <span>top-k <b id="sidepanelTopKVal">50</b></span>
+              <input type="range" id="sidepanelTopK" min="0" max="100" step="1" value="50" />
+            </label>
+            <button class="btn btn-primary" id="sidepanelGenerate">Generate</button>
+            <pre id="sidepanelOutput">Press generate to wake the model…</pre>
+            <div class="sidepanel-foot">
+              <span id="sidepanelModeNote">base model · text completion</span>
+              <span id="sidepanelTokenCount">0 tokens</span>
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="modality-content" id="modCodePane" style="display:none;">
-        <div class="mod-pane" id="modCodeInner">
-          <div class="offline-banner" id="modCodeOffline" hidden>
-            Server offline.
+        <div class="sidepanel-pane" id="sidepanelcodePane">
+          <!-- Code area -->
+          <div class="sidepanel-form">
+            <div class="offline-banner" id="sidepanelCodeOffline">Server offline.</div>
+            <label class="field">
+              <span>prompt / task</span>
+              <textarea id="sidepanelCodePrompt" spellcheck="false">def find_max(numbers):</textarea>
+            </label>
+            <button class="btn btn-primary" id="sidepanelCodeGenerate">Generate & Test</button>
+            <pre id="sidepanelCodeOutput">// Code will appear here…</pre>
+            <div class="sidepanel-foot">
+              <span id="sidepanelCodeNote">—</span>
+            </div>
           </div>
-          <label class="field">
-            <span>prompt / task</span>
-            <textarea id="modCodePrompt" spellcheck="false">def find_max(numbers):</textarea>
-          </label>
-          <button class="btn btn-primary" id="modCodeGenerate">Generate & Test</button>
-          <pre id="modCodeOutput">// Code will appear here…</pre>
-          <div class="output-foot">
-            <span id="modCodeNote">—</span>
+        </div>
+
+        <div class="sidepanel-pane" id="sidepanelimagePane">
+          <!-- Image area -->
+          <div class="sidepanel-form">
+            <div class="offline-banner" id="sidepanelImageOffline">Server offline.</div>
+            <label class="field">
+              <span>prompt</span>
+              <textarea id="sidepanelImagePrompt" spellcheck="false">A minimalist logo for a AI startup, blue and green, vector style</textarea>
+            </label>
+            <label class="field">
+              <span>steps (CPU: 15–25)</span>
+              <input type="number" id="sidepanelImageSteps" min="1" max="50" value="25" />
+            </label>
+            <button class="btn btn-primary" id="sidepanelImageGenerate">Generate Image</button>
+            <canvas id="sidepanelImageCanvas" width="512" height="512"></canvas>
+            <div id="sidepanelImageError" style="color:#e00; display:none;"></div>
+          </div>
+        </div>
+
+        <div class="sidepanel-pane" id="sidepanelaudioPane">
+          <!-- Audio area -->
+          <div class="sidepanel-form">
+            <div class="offline-banner" id="sidepanelAudioOffline">Server offline.</div>
+            <label class="field">
+              <span>Text to speak</span>
+              <textarea id="sidepanelAudioText" spellcheck="false">Hello! I'm your local AI assistant running entirely on a laptop CPU.</textarea>
+            </label>
+            <button class="btn btn-primary" id="sidepanelAudioGenerate">Speak</button>
+            <div class="sidepanel-audioplayer">
+              <audio id="sidepanelAudioPlayer" controls></audio>
+              <div id="sidepanelAudioError" style="color:#e00; display:none;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidepanel-pane" id="sidepanelresearchPane">
+          <!-- Research area -->
+          <div class="sidepanel-form">
+            <div class="offline-banner" id="sidepanelResearchOffline">Server offline.</div>
+            <label class="field">
+              <span>Topic to research</span>
+              <textarea id="sidepanelResearchTopic" spellcheck="false">Attention is all you need</textarea>
+            </label>
+            <button class="btn btn-primary" id="sidepanelResearchResearch">Research</button>
+            <pre id="sidepanelResearchOutput">Research summary will appear here…</pre>
           </div>
         </div>
       </div>
-
-      <div class="modality-content" id="modImagePane" style="display:none;">
-        <div class="mod-pane" id="modImageInner">
-          <div class="offline-banner" id="modImageOffline" hidden>
-            Server offline.
-          </div>
-          <label class="field">
-            <span>prompt</span>
-            <textarea id="modImagePrompt" spellcheck="false">A minimalist logo for a AI startup, blue and green, vector style</textarea>
-          </label>
-          <label class="field">
-            <span>steps (CPU: 15–25)</span>
-            <input type="number" id="modImageSteps" min="1" max="50" value="25" />
-          </label>
-          <button class="btn btn-primary" id="modImageGenerate">Generate Image</button>
-          <div class="mod-image-preview">
-            <canvas id="modImageCanvas" width="512" height="512"></canvas>
-            <div id="modImageError" style="color:#e00; display:none;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="modality-content" id="modAudioPane" style="display:none;">
-        <div class="mod-pane" id="modAudioInner">
-          <div class="offline-banner" id="modAudioOffline" hidden>
-            Server offline.
-          </div>
-          <label class="field">
-            <span>Text to speak</span>
-            <textarea id="modAudioText" spellcheck="false">Hello! I'm your local AI assistant running entirely on a laptop CPU.</textarea>
-          </label>
-          <button class="btn btn-primary" id="modAudioGenerate">Speak</button>
-          <div class="mod-audio-player">
-            <audio id="modAudioPlayer" controls></audio>
-            <div id="modAudioError" style="color:#e00; display:none;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="modality-content" id="modResearchPane" style="display:none;">
-        <div class="mod-pane" id="modResearchInner">
-          <div class="offline-banner" id="modResearchOffline" hidden>
-            Server offline.
-          </div>
-          <label class="field">
-            <span>Topic to research</span>
-            <textarea id="modResearchTopic" spellcheck="false">Attention is all you need</textarea>
-          </label>
-          <button class="btn btn-primary" id="modResearchResearch">Research</button>
-          <pre id="modResearchOutput">Research summary will appear here…</pre>
-        </div>
-      </div>
-    </section>
+    </aside>
   </main>
 
   <footer class="footer">

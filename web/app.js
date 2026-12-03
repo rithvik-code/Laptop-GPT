@@ -153,7 +153,7 @@
     // Blueprint annotations scattered around the edges, revealed by the liquid.
     const labels = [
       ["n_layer = 6", 0.085, 0.13, 0.05],
-      ["n_head = 8 · kv 4", 0.905, 0.12, 0.05],
+      ["n_head = 8 · kv 4", 0.905, 0.12, 0.055],
       ["RMSNorm", 0.06, 0.47, 0.055],
       ["RoPE θ", 0.94, 0.44, 0.055],
       ["SwiGLU", 0.09, 0.78, 0.06],
@@ -499,7 +499,6 @@
       Number.isFinite(training.perplexity) ? training.perplexity.toFixed(1) : "—"
     );
     setText("tokensSeen", compact(training.tokens_seen));
-    setText("dataset", training.dataset || "—");
     setText(
       "chartSub",
       `${training.dataset} · step ${training.step} / ${training.max_steps}`
@@ -789,240 +788,6 @@
       if (received) {
         latencyEl.textContent = "interrupted";
       } else {
-        // Fall back to a single non-streaming request (older server or proxy).
-        try {
-          const data =
-            mode === "chat"
-              ? await postJSON("/api/chat", {
-                  messages: [{ role: "user", content: prompt }],
-                  ...payload,
-                })
-              : await postJSON("/api/generate", payload);
-
-          const text = data.text ?? data.response ?? "";
-          latencyEl.textContent = `${Math.round(data.latency_ms)} ms`;
-          tokenCountEl.textContent = `${data.tokens ?? "—"} tokens`;
-          offlineBanner.hidden = true;
-          typeText(text, 5);
-        } catch (fallbackError) {
-          offlineBanner.hidden = false;
-          latencyEl.textContent = "demo";
-          tokenCountEl.textContent = "demo";
-          typeText(demoText(prompt), 4);
-        }
-      }
-    } finally {
-      generateBtn.classList.remove("loading");
-      generateLabel.textContent = "Generate";
-    }
-  }
-
-  generateBtn.addEventListener("click", generate);
-
-  document.addEventListener("keydown", (event) => {
-    const typing =
-      document.activeElement &&
-      ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
-
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      generate();
-      return;
-    }
-    if (event.key === "/" && !typing) {
-      event.preventDefault();
-      promptEl.focus();
-      promptEl.select();
-    }
-  });
-
-  /* ------------------------------------------------------------------ */
-  /*  Boot                                                              */
-  /* ------------------------------------------------------------------ */
-
-  let liveTimer = null;
-  let lastRowCount = 0;
-
-  async function refreshMetrics() {
-    try {
-      const metrics = await getJSON("/api/metrics");
-      const rows = metrics.rows || [];
-      if (rows.length >= 2 && rows.length !== lastRowCount) {
-        lastRowCount = rows.length;
-        drawChart(rows, false, false);
-      }
-    } catch (error) {
-      /* keep the current curve */
-    }
-  }
-
-  async function boot() {
-    drawChart(syntheticRows(), true);
-
-    try {
-      const info = await getJSON("/api/info");
-      setStatus("online", `step ${info.training.step}`);
-      updateInfo(info);
-      offlineBanner.hidden = true;
-      hasSft = Boolean(info.sft);
-      modeNoteEl.textContent =
-        modeEl.value === "chat"
-          ? hasSft
-            ? "chat mode · SFT checkpoint loaded"
-            : "chat mode · needs an SFT checkpoint"
-          : "base model · text completion";
-      // Keep the loss curve current while a training run is in progress.
-      liveTimer = window.setInterval(refreshMetrics, 20000);
-    } catch (error) {
-      setStatus("offline", "demo mode");
-      offlineBanner.hidden = false;
-    }
-
-    try {
-      const metrics = await getJSON("/api/metrics");
-      if (metrics.rows && metrics.rows.length >= 2) {
-        lastRowCount = metrics.rows.length;
-        drawChart(metrics.rows, false);
-      }
-    } catch (error) {
-      /* keep the demo curve */
-    }
-  }
-
-  window.addEventListener("beforeunload", () => {
-    if (liveTimer) window.clearInterval(liveTimer);
-  });
-
-  /* ------------------------------------------------------------------ */
-  /*  Modality tabs                                                     */
-  /* ------------------------------------------------------------------ */
-
-  const modTabs = $$(".mod-tab");
-  const modPanes = $$(".modality-content");
-  const modGenerateBtn = $("#modGenerateBtn");
-  const modCodeGenerateBtn = $("#modCodeGenerate");
-  const modImageGenerateBtn = $("#modImageGenerate");
-  const modAudioGenerateBtn = $("#modAudioGenerate");
-  const modResearchBtn = $("#modResearchResearch");
-
-  function switchModTab(tabName) {
-    // Update tab buttons
-    modTabs.forEach((btn) => btn.classList.remove("active"));
-    const activeBtn = $$(`.mod-tab[data-tab="${tabName}"]`)[0];
-    if (activeBtn) activeBtn.classList.add("active");
-
-    // Show/hide panes
-    modPanes.forEach((pane) => (pane.style.display = "none"));
-    const activePane = document.getElementById(`mod${tabName.charAt(0).toUpperCase() + tabName.slice(1)}Pane`);
-    if (activePane) activePane.style.display = "block";
-
-    // Reset output states
-    ["modLatency", "modModeNote", "modTokenCount", "modCodeOutput", "modCodeNote",
-     "modImageError", "modAudioError", "modResearchOutput"].forEach(id => {
-       const el = $(id);
-       if (el) { if (id.includes("ImageError") || id.includes("AudioError")) el.style.display = "none"; else el.textContent = "—"; }
-     });
-  }
-
-  // Tab click handlers
-  modTabs.forEach((btn) => btn.addEventListener("click", () => {
-    switchModTab(btn.dataset.tab);
-  }));
-
-  // Default to chat tab
-  switchModTab("chat");
-
-  /* ------------------------------------------------------------------ */
-  /*  API helpers                                                       */
-  /* ------------------------------------------------------------------ */
-
-  async function modPostJSON(path, body) {
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-    return response.json();
-  }
-
-  async function modStreamGenerate(path, body, onToken) {
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok || !response.body) throw new Error(`${response.status} ${response.statusText}`);
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let done = null;
-
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true });
-
-      let split = buffer.indexOf("\n\n");
-      while (split !== -1) {
-        const frame = buffer.slice(0, split);
-        buffer = buffer.slice(split + 2);
-        for (const line of frame.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          const payload = JSON.parse(line.slice(5).trim());
-          if (payload.token) onToken(payload.token);
-          if (payload.done) done = payload;
-        }
-        split = buffer.indexOf("\n\n");
-      }
-    }
-
-    if (!done) throw new Error("stream ended early");
-    return done;
-  }
-
-  /* Chat / completion (existing functionality, now in modality tab) */
-  async function modGenerate() {
-    if (generateBtn.classList.contains("loading")) return;
-
-    const mode = modeEl.value;
-    const prompt = promptEl.value;
-    const payload = {
-      prompt,
-      max_new_tokens: Number(maxTokensEl.value),
-      temperature: Number(temperatureEl.value),
-      top_k: Number(topKEl.value),
-      top_p: 0.95,
-    };
-
-    generateBtn.classList.add("loading");
-    generateLabel.textContent = "Generating";
-    latencyEl.textContent = "…";
-    tokenCountEl.textContent = "—";
-    outputEl.textContent = "";
-
-    let received = false;
-    try {
-      const body =
-        mode === "chat"
-          ? { messages: [{ role: "user", content: prompt }], ...payload }
-          : payload;
-      const path = mode === "chat" ? "/api/chat/stream" : "/api/generate/stream";
-
-      const result = await streamGenerate(path, body, (token) => {
-        received = true;
-        outputEl.textContent += token;
-        outputEl.scrollTop = outputEl.scrollHeight;
-      });
-
-      latencyEl.textContent = `${Math.round(result.latency_ms)} ms`;
-      tokenCountEl.textContent = `${result.tokens ?? "—"} tokens`;
-      offlineBanner.hidden = true;
-    } catch (error) {
-      if (received) {
-        latencyEl.textContent = "interrupted";
-      } else {
         try {
           const data =
             mode === "chat"
@@ -1069,154 +834,370 @@
     }
   });
 
-  /* ----- Modality-specific API functions ----- */
+  /* ------------------------------------------------------------------ */
+  /*  Sidepanel                                                       */
+/* ------------------------------------------------------------------ */
 
-  async function modChatGenerate() {
-    const prompt = $("#modPrompt").value;
-    const maxTokens = Number($("#modMaxTokens").value);
-    const temperature = Number($("#modTemperature").value);
-    const topK = Number($("#modTopK").value);
+const sidepanelToggle = $("#sidepanelToggle");
+const sidepanelClose = $("#sidepanelClose");
+const sidepanel = $("#sidepanel");
 
-    const body = { prompt, max_new_tokens: maxTokens, temperature, top_k: topK, top_p: 0.95 };
-
-    try {
-      const result = await modStreamGenerate("/api/generate/stream", body, (token) => {
-        $("#modOutput").textContent += token;
-        $("#modOutput").scrollTop = $("#modOutput").scrollHeight;
-      });
-
-      $("#modLatency").textContent = `${Math.round(result.latency_ms)} ms`;
-      $("#modTokenCount").textContent = `${result.tokens ?? "—"} tokens`;
-      $("#modOfflineBanner").hidden = true;
-    } catch (error) {
-      $("#modOfflineBanner").hidden = false;
-      $("#modLatency").textContent = "error";
-      console.error(error);
-    }
+function toggleSidepanel(open) {
+  if (open) {
+    sidepanel.style.transform = "translateX(0)";
+    sidepanel.setAttribute("aria-hidden", "false");
+    sidepanelToggle.setAttribute("aria-label", "Close modality panel");
+  } else {
+    sidepanel.style.transform = "translateX(-100%)";
+    sidepanel.setAttribute("aria-hidden", "true");
+    sidepanelToggle.setAttribute("aria-label", "Open modality panel");
   }
+}
 
-  async function modCodeGenerate() {
-    const prompt = $("#modCodePrompt").value;
-    const body = { prompt, max_new_tokens: 120, temperature: 0.8, top_k: 50 };
+// Toggle on button click
+sidepanelToggle.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isOpen = !sidepanel.classList.contains("open");
+  toggleSidepanel(isOpen);
+  sidepanel.classList.toggle("open", isOpen);
+});
 
-    try {
-      const result = await modPostJSON("/api/generate", body);
-      $("#modCodeOutput").textContent = result.text || "// No code returned";
-      $("#modCodeNote").textContent = "Generated successfully";
-    } catch (error) {
-      $("#modCodeOutput").textContent = `// Error: ${error.message}`;
-      $("#modCodeNote").textContent = "Generation failed";
-    }
+// Close on escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sidepanel.classList.contains("open")) {
+    toggleSidepanel(false);
+    sidepanel.classList.remove("open");
   }
+});
 
-  async function modImageGenerate() {
-    const prompt = $("#modImagePrompt").value;
-    const steps = Number($("#modImageSteps").value);
+// Close on close button
+sidepanelClose.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleSidepanel(false);
+  sidepanel.classList.remove("open");
+});
 
-    try {
-      const result = await modPostJSON("/api/generate-image", { prompt, num_inference_steps: steps });
-
-      if (result.error) {
-        $("#modImageError").style.display = "block";
-        $("#modImageError").textContent = result.error || "Image generation failed";
-        return;
-      }
-
-      // Display the image in the canvas
-      const img = new Image();
-      img.onload = () => {
-        const canvas = $("#modImageCanvas");
-        const ctx = canvas.getContext("2d");
-        const ratio = Math.min(canvas.width / img.width, canvas.height / img.height);
-        ctx.drawImage(img, 0, 0, img.width * ratio, img.height * ratio);
-        $("#modImageError").style.display = "none";
-      };
-      img.src = `data:image/png;base64,${result.image_base64}`;
-
-    } catch (error) {
-      $("#modImageError").style.display = "block";
-      $("#modImageError").textContent = `Image generation error: ${error.message}`;
-    }
+// Click outside panel to close
+sidepanel.addEventListener("click", (e) => {
+  if (e.target === sidepanel) {
+    toggleSidepanel(false);
+    sidepanel.classList.remove("open");
   }
+});
 
-  async function modAudioGenerate() {
-    const text = $("#modAudioText").value;
+// Sidepanel tab switching
+const sidepaneltabs = $$(".sidepanel-tab");
+const sidepanelpanes = $$(".sidepanel-pane");
 
-    try {
-      const result = await modPostJSON("/api/tts", { text });
+function switchSidepanelTab(tabName) {
+  // Update tab buttons
+  sidepaneltabs.forEach((btn) => btn.classList.remove("active"));
+  const activeBtn = $$(`.sidepanel-tab[data-tab="${tabName}"]`)[0];
+  if (activeBtn) activeBtn.classList.add("active");
 
-      if (result.error) {
-        $("#modAudioError").style.display = "block";
-        $("#modAudioError").textContent = result.error;
-        return;
-      }
+  // Show/hide panes
+  sidepanelpanes.forEach((pane) => (pane.style.display = "none"));
+  const activePane = $$(`.sidepanel-pane#sidepanel${tabName.charAt(0).toUpperCase() + tabName.slice(1)}Pane`)[0];
+  if (activePane) activePane.style.display = "block";
 
-      // Set audio source
-      const audioPlayer = $("#modAudioPlayer");
-      if (result.audio_base64) {
-        audioPlayer.src = `data:audio/wav;base64,${result.audio_base64}`;
-        audioPlayer.style.display = "block";
-        $("#modAudioError").style.display = "none";
-      } else if (result.audio_path && require('fs').existsSync(result.audio_path)) {
-        audioPlayer.src = result.audio_path;
-        audioPlayer.style.display = "block";
-        $("#modAudioError").style.display = "none";
-      } else {
-        $("#modAudioError").style.display = "block";
-        $("#modAudioError").textContent = "No audio data returned";
-      }
+  // Reset output states
+  ["sidepanelLatency", "sidepanelModeNote", "sidepanelTokenCount", "sidepanelCodeOutput", "sidepanelCodeNote",
+   "sidepanelImageError", "sidepanelAudioError", "sidepanelResearchOutput"].forEach(id => {
+     const el = $(id);
+     if (el) { if (id.includes("ImageError") || id.includes("AudioError")) el.style.display = "none"; else el.textContent = "—"; }
+   });
+}
 
-      $("#modAudioError").style.display = "none";
-    } catch (error) {
-      $("#modAudioError").style.display = "block";
-      $("#modAudioError").textContent = `TTS error: ${error.message}`;
-    }
-  }
+// Tab click handlers
+sidepaneltabs.forEach((btn) => btn.addEventListener("click", () => {
+  switchSidepanelTab(btn.dataset.tab);
+}));
 
-  async function modResearchRun() {
-    const topic = $("#modResearchTopic").value;
+// Default to chat tab
+switchSidepanelTab("chat");
 
-    try {
-      const result = await modPostJSON("/api/research", { topic });
+/* ------------------------------------------------------------------ */
+/*  API helpers                                                       */
+/* ------------------------------------------------------------------ */
 
-      if (result.error) {
-        $("#modResearchOutput").textContent = `Error: ${result.error}`;
-        return;
-      }
-
-      $("#modResearchOutput").textContent = result.summary || "No summary returned";
-    } catch (error) {
-      $("#modResearchOutput").textContent = `Error: ${error.message}`;
-    }
-  }
-
-  /* Tab-specific generate button handlers */
-  modGenerateBtn.addEventListener("click", modChatGenerate);
-
-  modCodeGenerateBtn.addEventListener("click", modCodeGenerate);
-
-  modImageGenerateBtn.addEventListener("click", modImageGenerate);
-
-  modAudioGenerateBtn.addEventListener("click", modAudioGenerate);
-
-  modResearchBtn.addEventListener("click", modResearchRun);
-
-  /* ---- Keep existing chips working for the modality prompt ---- */
-  $$("#modChips button").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      $("#modPrompt").value = chip.dataset.prompt || "";
-      $("#modPrompt").focus();
-    });
+async function modPostJSON(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
   });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return response.json();
+}
 
-  /* ---- Reduced-motion check for modality animations ---- */
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduceMotion) {
-    // Disable animated number counters for modality panes
-    $$("[data-target]", "#modCodePane, #modImagePane").forEach((el) => {
-      const val = el.dataset.target || "0";
-      el.textContent = val;
-    });
+async function modStreamGenerate(path, body, onToken) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok || !response.body) throw new Error(`${response.status} ${response.statusText}`);
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done = null;
+
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+
+    let split = buffer.indexOf("\n\n");
+    while (split !== -1) {
+      const frame = buffer.slice(0, split);
+      buffer = buffer.slice(split + 2);
+      for (const line of frame.split("\n")) {
+        if (!line.startsWith("data:")) continue;
+        const payload = JSON.parse(line.slice(5).trim());
+        if (payload.token) onToken(payload.token);
+        if (payload.done) done = payload;
+      }
+      split = buffer.indexOf("\n\n");
+    }
   }
+
+  if (!done) throw new Error("stream ended early");
+  return done;
+}
+
+/* Chat / completion (existing functionality, accessible from sidepanel) */
+async function modGenerate() {
+  if (generateBtn.classList.contains("loading")) return;
+
+  const mode = modeEl.value;
+  const prompt = promptEl.value;
+  const payload = {
+    prompt,
+    max_new_tokens: Number(maxTokensEl.value),
+    temperature: Number(temperatureEl.value),
+    top_k: Number(topKEl.value),
+    top_p: 0.95,
+  };
+
+  generateBtn.classList.add("loading");
+  generateLabel.textContent = "Generating";
+  latencyEl.textContent = "…";
+  tokenCountEl.textContent = "—";
+  outputEl.textContent = "";
+
+  let received = false;
+  try {
+    const body =
+      mode === "chat"
+        ? { messages: [{ role: "user", content: prompt }], ...payload }
+        : payload;
+    const path = mode === "chat" ? "/api/chat/stream" : "/api/generate/stream";
+
+    const result = await streamGenerate(path, body, (token) => {
+      received = true;
+      outputEl.textContent += token;
+      outputEl.scrollTop = outputEl.scrollHeight;
+    });
+
+    latencyEl.textContent = `${Math.round(result.latency_ms)} ms`;
+    tokenCountEl.textContent = `${result.tokens ?? "—"} tokens`;
+    offlineBanner.hidden = true;
+  } catch (error) {
+    if (received) {
+      latencyEl.textContent = "interrupted";
+    } else {
+      try {
+        const data =
+          mode === "chat"
+            ? await postJSON("/api/chat", {
+                messages: [{ role: "user", content: prompt }],
+                ...payload,
+              })
+            : await postJSON("/api/generate", payload);
+
+        const text = data.text ?? data.response ?? "";
+        latencyEl.textContent = `${Math.round(data.latency_ms)} ms`;
+        tokenCountEl.textContent = `${data.tokens ?? "—"} tokens`;
+        offlineBanner.hidden = true;
+        typeText(text, 5);
+      } catch (fallbackError) {
+        offlineBanner.hidden = false;
+        latencyEl.textContent = "demo";
+        tokenCountEl.textContent = "demo";
+        typeText(demoText(prompt), 4);
+      }
+    }
+  } finally {
+    generateBtn.classList.remove("loading");
+    generateLabel.textContent = "Generate";
+  }
+}
+
+generateBtn.addEventListener("click", generate);
+
+document.addEventListener("keydown", (event) => {
+  const typing =
+    document.activeElement &&
+    ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+
+  if ((event.metaKey || event.ctlKey) && event.key === "Enter") {
+    event.preventDefault();
+    generate();
+    return;
+  }
+  if (event.key === "/" && !typing) {
+    event.preventDefault();
+    promptEl.focus();
+    promptEl.select();
+  }
+});
+
+/* ----- Modality-specific API functions (sidepanel) ----- */
+
+async function sidepanelChatGenerate() {
+  const prompt = $("#sidepanelPrompt").value;
+  const maxTokens = Number($("#sidepanelMax").value);
+  const temperature = Number($("#sidepanelTemp").value);
+  const topK = Number($("#sidepanelTopK").value);
+
+  const body = { prompt, max_new_tokens: maxTokens, temperature, top_k: topK, top_p: 0.95 };
+
+  try {
+    const result = await modStreamGenerate("/api/generate/stream", body, (token) => {
+      $("#sidepanelOutput").textContent += token;
+      $("#sidepanelOutput").scrollTop = $("#sidepanelOutput").scrollHeight;
+    });
+
+    $("#sidepanelLatency").textContent = `${Math.round(result.latency_ms)} ms`;
+    $("#sidepanelTokenCount").textContent = `${result.tokens ?? "—"} tokens`;
+    $("#sidepanelOfflineBanner").hidden = true;
+  } catch (error) {
+    $("#sidepanelOfflineBanner").hidden = false;
+    $("#sidepanelLatency").textContent = "error";
+    console.error(error);
+  }
+}
+
+async function sidepanelCodeGenerate() {
+  const prompt = $("#sidepanelCodePrompt").value;
+  const body = { prompt, max_new_tokens: 120, temperature: 0.8, top_k: 50 };
+
+  try {
+    const result = await modPostJSON("/api/generate", body);
+    $("#sidepanelCodeOutput").textContent = result.text || "// No code returned";
+    $("#sidepanelCodeNote").textContent = "Generated successfully";
+  } catch (error) {
+    $("#sidepanelCodeOutput").textContent = `// Error: ${error.message}`;
+    $("#sidepanelCodeNote").textContent = "Generation failed";
+  }
+}
+
+async function sidepanelImageGenerate() {
+  const prompt = $("#sidepanelImagePrompt").value;
+  const steps = Number($("#sidepanelImageSteps").value);
+
+  try {
+    const result = await modPostJSON("/api/generate-image", { prompt, num_inference_steps: steps });
+
+    if (result.error) {
+      $("#sidepanelImageError").style.display = "block";
+      $("#sidepanelImageError").textContent = result.error || "Image generation failed";
+      return;
+    }
+
+    // Display the image in the canvas
+    const img = new Image();
+    img.onload = () => {
+      const canvas = $("#sidepanelImageCanvas");
+      const ctx = canvas.getContext("2d");
+      const ratio = Math.min(canvas.width / img.width, canvas.height / img.height);
+      ctx.drawImage(img, 0, 0, img.width * ratio, img.height * ratio);
+      $("#sidepanelImageError").style.display = "none";
+    };
+    img.src = `data:image/png;base64,${result.image_base64}`;
+
+  } catch (error) {
+    $("#sidepanelImageError").style.display = "block";
+    $("#sidepanelImageError").textContent = `Image generation error: ${error.message}`;
+  }
+}
+
+async function sidepanelAudioGenerate() {
+  const text = $("#sidepanelAudioText").value;
+
+  try {
+    const result = await modPostJSON("/api/tts", { text });
+
+    if (result.error) {
+      $("#sidepanelAudioError").style.display = "block";
+      $("#sidepanelAudioError").textContent = result.error;
+      return;
+    }
+
+    // Set audio source
+    const audioPlayer = $("#sidepanelAudioPlayer");
+    if (result.audio_base64) {
+      audioPlayer.src = `data:audio/wav;base64,${result.audio_base64}`;
+      audioPlayer.style.display = "block";
+      $("#sidepanelAudioError").style.display = "none";
+    } else if (result.audio_path && require('fs').existsSync(result.audio_path)) {
+      audioPlayer.src = result.audio_path;
+      audioPlayer.style.display = "block";
+      $("#sidepanelAudioError").style.display = "none";
+    } else {
+      $("#sidepanelAudioError").style.display = "block";
+      $("#sidepanelAudioError").textContent = "No audio data returned";
+    }
+
+    $("#sidepanelAudioError").style.display = "none";
+  } catch (error) {
+    $("#sidepanelAudioError").style.display = "block";
+    $("#sidepanelAudioError").textContent = `TTS error: ${error.message}`;
+  }
+}
+
+async function sidepanelResearchRun() {
+  const topic = $("#sidepanelResearchTopic").value;
+
+  try {
+    const result = await modPostJSON("/api/research", { topic });
+
+    if (result.error) {
+      $("#sidepanelResearchOutput").textContent = `Error: ${result.error}`;
+      return;
+    }
+
+    $("#sidepanelResearchOutput").textContent = result.summary || "No summary returned";
+  } catch (error) {
+    $("#sidepanelResearchOutput").textContent = `Error: ${error.message}`;
+  }
+}
+
+/* Tab-specific generate button handlers (sidepanel) */
+sidepanelToggle.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isOpen = !sidepanel.classList.contains("open");
+  toggleSidepanel(isOpen);
+  sidepanel.classList.toggle("open", isOpen);
+});
+
+/* ---- Keep existing chips working for the modality prompt ---- */
+$$("#modChips button").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    $("#modPrompt").value = chip.dataset.prompt || "";
+    $("#modPrompt").focus();
+  });
+});
+
+/* ---- Reduced-motion check for modality animations ---- */
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (reduceMotion) {
+  // Disable animated number counters for modality panes
+  $$("[data-target]", "#modCodePane, #modImagePane").forEach((el) => {
+    const val = el.dataset.target || "0";
+    el.textContent = val;
+  });
+}
 
 })();
