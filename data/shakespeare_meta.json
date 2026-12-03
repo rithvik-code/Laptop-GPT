@@ -1,0 +1,17 @@
+{
+  "dataset": "shakespeare",
+  "tokenizer": "data\\shakespeare_tokenizer.json",
+  "train": "data\\shakespeare_train.bin",
+  "val": "data\\shakespeare_val.bin",
+  "dtype": "uint16",
+  "vocab_size": 8192,
+  "train_tokens": 283977,
+  "val_tokens": 35006,
+  "special_tokens": {
+    "<|system|>": 2,
+    "<|user|>": 3,
+    "<|assistant|>": 4,
+    "<|endoftext|>": 0,
+    "<|unk|>": 1
+  }
+}

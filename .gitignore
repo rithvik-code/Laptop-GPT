@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Training artifacts
+checkpoints/
+*.pt
+*.bin
+*.sample.txt
+
+# Datasets (large)
+data/tinystories_train.txt
+data/tinystories_val.txt
+data/*_train.txt
+data/*_val.txt
+data/tinyshakespeare.txt
+
+# Logs
+*.log
+metrics.csv
+
+# OS
+.DS_Store
+Thumbs.db
