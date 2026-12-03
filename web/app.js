@@ -44,190 +44,238 @@
   });
 
   /* ------------------------------------------------------------------ */
-  /*  Liquid cursor reveal                                               */
+  /*  Liquid distortion lens (WebGL)                                     */
   /* ------------------------------------------------------------------ */
+  /* A fullscreen shader samples a second image through a noisy,          */
+  /* cursor-driven mask. The mask warps the UVs and splits the channels,  */
+  /* so the image looks like it is bending through liquid glass.          */
 
   const hero = $("#hero");
   const canvas = $("#liquid");
-  const ctx = canvas.getContext("2d");
-  const reveal = document.createElement("canvas");
-  const rctx = reveal.getContext("2d");
-  // Blobs are composed here first, then applied to the reveal in one pass.
-  // Applying each blob with `destination-in` directly would intersect the
-  // masks and erase the whole reveal.
-  const mask = document.createElement("canvas");
-  const mctx = mask.getContext("2d");
+  const gl = canvas
+    ? canvas.getContext("webgl", {
+        alpha: true,
+        antialias: false,
+        premultipliedAlpha: false,
+      })
+    : null;
 
-  let W = 0;
-  let H = 0;
-  let DPR = 1;
-  let trail = [];
-  let lastFrame = 0;
+  const LIQUID_VERT = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
 
-  const pointer = { x: 0, y: 0, px: 0, py: 0, active: false, last: 0 };
+  const LIQUID_FRAG = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uTex;
+    uniform vec2 uRes;
+    uniform vec2 uMouse;
+    uniform vec3 uTrail[16];
+    uniform float uTime;
+    uniform float uTexAspect;
+    uniform float uHasTex;
 
-  function buildReveal() {
-    rctx.clearRect(0, 0, W, H);
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
 
-    // A vivid, almost neon "hidden world" behind the calm hero.
-    const base = rctx.createLinearGradient(0, 0, W, H);
-    base.addColorStop(0.0, "#021a2b");
-    base.addColorStop(0.18, "#06708f");
-    base.addColorStop(0.4, "#3b2be0");
-    base.addColorStop(0.62, "#a71f9a");
-    base.addColorStop(0.82, "#ff5a3c");
-    base.addColorStop(1.0, "#d8ff5a");
-    rctx.fillStyle = base;
-    rctx.fillRect(0, 0, W, H);
-
-    const blobs = [
-      [0.16, 0.22, 0.52, "rgba(94,242,255,0.9)"],
-      [0.84, 0.16, 0.46, "rgba(255,78,205,0.8)"],
-      [0.68, 0.82, 0.55, "rgba(139,92,246,0.9)"],
-      [0.1, 0.88, 0.42, "rgba(200,255,77,0.6)"],
-      // Concentrated color near the middle so the reveal stays vivid where
-      // the cursor spends most of its time.
-      [0.34, 0.42, 0.3, "rgba(94,242,255,0.55)"],
-      [0.62, 0.38, 0.3, "rgba(255,78,205,0.5)"],
-      [0.5, 0.62, 0.32, "rgba(255,140,60,0.45)"],
-      [0.7, 0.6, 0.26, "rgba(200,255,77,0.4)"],
-    ];
-    for (const [bx, by, br, color] of blobs) {
-      const grad = rctx.createRadialGradient(
-        bx * W,
-        by * H,
-        0,
-        bx * W,
-        by * H,
-        br * Math.max(W, H)
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y
       );
-      grad.addColorStop(0, color);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      rctx.fillStyle = grad;
-      rctx.fillRect(0, 0, W, H);
     }
 
-    // Diagonal light streaks add a glassy, liquid sheen.
-    rctx.save();
-    rctx.globalCompositeOperation = "screen";
-    for (let i = 0; i < 5; i += 1) {
-      const x = W * (0.08 + i * 0.22);
-      const streak = rctx.createLinearGradient(x, 0, x + W * 0.22, H);
-      streak.addColorStop(0, "rgba(255,255,255,0)");
-      streak.addColorStop(0.5, `rgba(255,255,255,${0.05 + i * 0.012})`);
-      streak.addColorStop(1, "rgba(255,255,255,0)");
-      rctx.fillStyle = streak;
-      rctx.fillRect(x, 0, W * 0.22, H);
-    }
-    rctx.restore();
-
-    const vignette = rctx.createRadialGradient(
-      W * 0.5,
-      H * 0.48,
-      Math.min(W, H) * 0.12,
-      W * 0.5,
-      H * 0.48,
-      Math.max(W, H) * 0.8
-    );
-    vignette.addColorStop(0, "rgba(2,4,10,0)");
-    vignette.addColorStop(0.78, "rgba(2,4,10,0.18)");
-    vignette.addColorStop(1, "rgba(2,4,10,0.62)");
-    rctx.fillStyle = vignette;
-    rctx.fillRect(0, 0, W, H);
-
-    const fontSize = Math.max(74, Math.min(W * 0.19, H * 0.34));
-    rctx.save();
-    rctx.textAlign = "center";
-    rctx.textBaseline = "middle";
-    rctx.font = `700 ${fontSize}px "Space Grotesk", sans-serif`;
-    rctx.lineWidth = Math.max(1.2, fontSize * 0.014);
-    rctx.strokeStyle = "rgba(255,255,255,0.72)";
-    rctx.shadowColor = "rgba(255,255,255,0.45)";
-    rctx.shadowBlur = fontSize * 0.08;
-    rctx.strokeText("BUILT", W * 0.5, H * 0.36);
-    rctx.strokeText("FROM", W * 0.5, H * 0.52);
-    rctx.fillStyle = "rgba(255,255,255,0.22)";
-    rctx.fillText("SCRATCH", W * 0.5, H * 0.68);
-    rctx.restore();
-
-    // Blueprint annotations scattered around the edges, revealed by the liquid.
-    const labels = [
-      ["n_layer = 6", 0.085, 0.13, 0.05],
-      ["n_head = 8 · kv 4", 0.905, 0.12, 0.055],
-      ["RMSNorm", 0.06, 0.47, 0.055],
-      ["RoPE θ", 0.94, 0.44, 0.055],
-      ["SwiGLU", 0.09, 0.78, 0.06],
-      ["vocab 8192", 0.91, 0.75, 0.055],
-      ["ctx 256", 0.18, 0.92, 0.05],
-      ["0 GPUs · cpu only", 0.82, 0.93, 0.05],
-      ["cross-entropy", 0.24, 0.22, 0.042],
-      ["adamw · cosine", 0.76, 0.24, 0.042],
-    ];
-    rctx.save();
-    rctx.textAlign = "center";
-    rctx.textBaseline = "middle";
-    for (const [text, lx, ly, scale] of labels) {
-      const size = Math.max(11, W * scale * 0.3);
-      rctx.font = `500 ${size}px "JetBrains Mono", ui-monospace, monospace`;
-      rctx.fillStyle = "rgba(255,255,255,0.82)";
-      rctx.shadowColor = "rgba(255,255,255,0.5)";
-      rctx.shadowBlur = size * 0.5;
-      rctx.fillText(text, W * lx, H * ly);
-    }
-    rctx.restore();
-
-    rctx.save();
-    const gap = 28;
-    for (let y = gap; y < H; y += gap) {
-      for (let x = gap; x < W; x += gap) {
-        const d = Math.hypot(x - W * 0.5, y - H * 0.5) / Math.max(W, H);
-        if (d < 0.62) {
-          rctx.globalAlpha = 0.42 * (1 - d / 0.62);
-          rctx.fillStyle = "#ffffff";
-          rctx.fillRect(x, y, 1.5, 1.5);
-        }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p *= 2.03;
+        a *= 0.5;
       }
+      return v;
     }
-    rctx.restore();
 
-    rctx.save();
-    rctx.globalAlpha = 0.05;
-    rctx.fillStyle = "#000000";
-    for (let y = 0; y < H; y += 4) rctx.fillRect(0, y, W, 1);
-    rctx.restore();
+    /* a metaball blob, aspect corrected so it stays round. The wobble
+       field is sampled once per pixel and shared by every blob. */
+    float blob(vec2 uv, vec2 c, float r, float wob) {
+      vec2 d = uv - c;
+      d.x *= uRes.x / uRes.y;
+      return 1.0 - smoothstep(r * 0.42, r, length(d) + wob * r);
+    }
+
+    /* cover-fit the image to the canvas */
+    vec2 coverUv(vec2 uv) {
+      float canvasAspect = uRes.x / uRes.y;
+      vec2 s = canvasAspect > uTexAspect
+        ? vec2(1.0, uTexAspect / canvasAspect)
+        : vec2(canvasAspect / uTexAspect, 1.0);
+      return (uv - 0.5) * s + 0.5;
+    }
+
+    void main() {
+      float wobble = (fbm(vUv * 5.5 + uTime * 0.22) - 0.5) * 0.42;
+      float mask = blob(vUv, uMouse, 0.2, wobble);
+      for (int i = 0; i < 16; i++) {
+        vec3 p = uTrail[i];
+        if (p.z > 0.0) mask = max(mask, blob(vUv, p.xy, p.z, wobble));
+      }
+      mask = clamp(mask, 0.0, 1.0);
+      float edge = smoothstep(0.0, 0.45, mask) * (1.0 - smoothstep(0.62, 1.0, mask));
+
+      /* liquid flow: the cursor pulls the image, noise ripples it */
+      float n1 = fbm(vUv * 4.0 + vec2(uTime * 0.12, -uTime * 0.08));
+      float n2 = fbm(vUv * 7.0 - vec2(uTime * 0.09, uTime * 0.11));
+      vec2 flow = vUv
+        + (vUv - uMouse) * mask * 0.05 * sin(n1 * 6.283 + uTime)
+        + vec2(n1 - 0.5, n2 - 0.5) * mask * 0.1;
+      vec2 uv = coverUv(flow);
+
+      /* chromatic aberration grows toward the edge of the lens */
+      vec2 off = vec2(0.0035, 0.0012) * mask * (0.5 + n2);
+      vec3 col = vec3(
+        texture2D(uTex, uv + off).r,
+        texture2D(uTex, uv).g,
+        texture2D(uTex, uv - off).b
+      );
+
+      if (uHasTex < 0.5) {
+        col = 0.5 + 0.5 * cos(uTime * 0.25 + vUv.xyx * 6.0 + vec3(0.0, 1.8, 4.2));
+      }
+
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(lum), col, 1.22) * 1.1;
+      col += vec3(0.4, 0.8, 1.0) * edge * 0.22;
+      col += smoothstep(0.55, 0.95, fbm(uv * 9.0 + uTime * 0.3)) * mask * 0.1;
+
+      gl_FragColor = vec4(col, smoothstep(0.04, 0.5, mask));
+    }
+  `;
+
+  function buildLiquid() {
+    if (!gl) return null;
+
+    const makeShader = (type, source) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
+
+    const vs = makeShader(gl.VERTEX_SHADER, LIQUID_VERT);
+    const fs = makeShader(gl.FRAGMENT_SHADER, LIQUID_FRAG);
+    if (!vs || !fs) return null;
+
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+    const aPos = gl.getAttribLocation(program, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const loc = {
+      tex: gl.getUniformLocation(program, "uTex"),
+      res: gl.getUniformLocation(program, "uRes"),
+      mouse: gl.getUniformLocation(program, "uMouse"),
+      trail: gl.getUniformLocation(program, "uTrail"),
+      time: gl.getUniformLocation(program, "uTime"),
+      texAspect: gl.getUniformLocation(program, "uTexAspect"),
+      hasTex: gl.getUniformLocation(program, "uHasTex"),
+    };
+
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(
+      gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+      new Uint8Array([18, 20, 34, 255])
+    );
+    gl.uniform1i(loc.tex, 0);
+    gl.uniform1f(loc.hasTex, 0);
+    gl.uniform1f(loc.texAspect, 16 / 9);
+
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.uniform1f(loc.hasTex, 1);
+      gl.uniform1f(loc.texAspect, image.width / image.height);
+    };
+    image.src = "/static/assets/reveal.jpg";
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+
+    return { loc };
   }
 
+  const liquidState = buildLiquid();
+  if (!liquidState && canvas) canvas.style.display = "none";
+
+  let W = 1;
+  let H = 1;
+  let DPR = 1;
+  let lastLiquidFrame = 0;
+  let liquidVisible = true;
+  let trail = [];
+  const TRAIL_MAX = 16;
+  const trailData = new Float32Array(TRAIL_MAX * 3);
+  const pointer = { x: 0, y: 0, px: 0, py: 0, sx: 0, sy: 0, active: false, last: 0 };
+
   function resizeLiquid() {
+    if (!hero || !canvas) return;
     const rect = hero.getBoundingClientRect();
     W = Math.max(1, Math.round(rect.width));
     H = Math.max(1, Math.round(rect.height));
-    DPR = Math.min(window.devicePixelRatio || 1, 1.6);
-
+    DPR = Math.min(window.devicePixelRatio || 1, 1.75);
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     canvas.style.width = `${W}px`;
     canvas.style.height = `${H}px`;
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-
-    reveal.width = Math.round(W * DPR);
-    reveal.height = Math.round(H * DPR);
-    rctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-
-    mask.width = Math.round(W * DPR);
-    mask.height = Math.round(H * DPR);
-    mctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-
-    buildReveal();
-
+    if (gl && liquidState) gl.viewport(0, 0, canvas.width, canvas.height);
     if (!pointer.active) {
       pointer.x = W / 2;
       pointer.y = H / 2;
       pointer.px = pointer.x;
       pointer.py = pointer.y;
+      pointer.sx = pointer.x;
+      pointer.sy = pointer.y;
     }
   }
 
-  function spawn(x, y) {
+  function spawnBlob(x, y) {
     const dx = x - pointer.px;
     const dy = y - pointer.py;
     const speed = Math.hypot(dx, dy);
@@ -236,110 +284,108 @@
     trail.push({
       x,
       y,
-      r: 30 + Math.min(speed * 0.95, 70),
+      r: 0.075 + Math.min((speed / H) * 0.9, 0.16),
       life: 1,
-      decay: 0.026 + Math.random() * 0.014,
+      decay: 0.028 + Math.random() * 0.012,
       phase: Math.random() * Math.PI * 2,
     });
-    if (trail.length > 34) trail.shift();
+    if (trail.length > TRAIL_MAX) trail.shift();
   }
 
-  function drawBlob(target, x, y, r, alpha) {
-    if (r <= 0 || alpha <= 0) return;
-    const grad = target.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(255,255,255,${alpha})`);
-    grad.addColorStop(0.52, `rgba(255,255,255,${alpha * 0.98})`);
-    grad.addColorStop(0.76, `rgba(255,255,255,${alpha * 0.55})`);
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    target.fillStyle = grad;
-    target.beginPath();
-    target.arc(x, y, r, 0, Math.PI * 2);
-    target.fill();
+  if (hero) {
+    hero.addEventListener(
+      "pointermove",
+      (event) => {
+        const rect = hero.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        if (!pointer.active) {
+          pointer.px = x;
+          pointer.py = y;
+          pointer.sx = x;
+          pointer.sy = y;
+        }
+        pointer.x = x;
+        pointer.y = y;
+        pointer.active = true;
+        pointer.last = performance.now();
+        spawnBlob(x, y);
+      },
+      { passive: true }
+    );
   }
 
-  hero.addEventListener(
-    "pointermove",
-    (event) => {
-      const rect = hero.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      if (!pointer.active) {
-        pointer.px = x;
-        pointer.py = y;
+  function drawLiquid(now) {
+    if (!gl || !liquidState) return;
+    const idle = now - pointer.last;
+
+    if (!pointer.active || idle > 1800) {
+      const t = now * 0.001;
+      const ax = W * (0.5 + Math.sin(t * 0.42) * 0.26);
+      const ay = H * (0.5 + Math.cos(t * 0.55) * 0.22);
+      if (Math.hypot(ax - pointer.px, ay - pointer.py) > 2) {
+        spawnBlob(ax, ay);
       }
-      pointer.x = x;
-      pointer.y = y;
-      pointer.active = true;
-      pointer.last = performance.now();
-      spawn(x, y);
-    },
-    { passive: true }
-  );
+      pointer.x = ax;
+      pointer.y = ay;
+    }
+
+    pointer.sx += (pointer.x - pointer.sx) * 0.16;
+    pointer.sy += (pointer.y - pointer.sy) * 0.16;
+
+    for (let i = trail.length - 1; i >= 0; i -= 1) {
+      const blob = trail[i];
+      blob.life -= blob.decay;
+      blob.r += 0.0011;
+      if (blob.life <= 0.02) trail.splice(i, 1);
+    }
+
+    trailData.fill(0);
+    const count = Math.min(trail.length, TRAIL_MAX);
+    for (let i = 0; i < count; i += 1) {
+      const blob = trail[trail.length - count + i];
+      const wobX = Math.sin(now * 0.002 + blob.phase) * 7;
+      const wobY = Math.cos(now * 0.0017 + blob.phase) * 7;
+      trailData[i * 3] = (blob.x + wobX) / W;
+      trailData[i * 3 + 1] = 1 - (blob.y + wobY) / H;
+      trailData[i * 3 + 2] = blob.r * (0.55 + Math.max(0, blob.life) * 0.45);
+    }
+
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(liquidState.loc.res, W, H);
+    gl.uniform2f(liquidState.loc.mouse, pointer.sx / W, 1 - pointer.sy / H);
+    gl.uniform1f(liquidState.loc.time, now * 0.001);
+    gl.uniform3fv(liquidState.loc.trail, trailData);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
 
   function liquidFrame(now) {
     requestAnimationFrame(liquidFrame);
-    if (document.hidden) return;
-    if (now - lastFrame < 30) return; // ~33 fps
-    lastFrame = now;
-
-    const idle = now - pointer.last;
-    if (!pointer.active || idle > 1800) {
-      const ax =
-        W * 0.5 +
-        Math.sin(now * 0.00042) * W * 0.3 +
-        Math.sin(now * 0.0011) * W * 0.05;
-      const ay =
-        H * 0.5 +
-        Math.cos(now * 0.00055) * H * 0.26 +
-        Math.cos(now * 0.0013) * H * 0.04;
-      pointer.x = ax;
-      pointer.y = ay;
-      if (Math.hypot(pointer.x - pointer.px, pointer.y - pointer.py) > 1.5) {
-        spawn(pointer.x, pointer.y);
-      }
-    }
-
-    ctx.clearRect(0, 0, W, H);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.drawImage(reveal, 0, 0, W, H);
-
-    // Compose every blob into one mask, then punch it out of the reveal once.
-    mctx.clearRect(0, 0, W, H);
-    mctx.globalCompositeOperation = "source-over";
-    drawBlob(mctx, pointer.x, pointer.y, 116 + Math.sin(now * 0.003) * 12, 1);
-
-    for (const point of trail) {
-      point.life -= point.decay;
-      point.r += 0.55;
-      if (point.life <= 0) continue;
-      const wobbleX = Math.sin(now * 0.0022 + point.phase) * 9;
-      const wobbleY = Math.cos(now * 0.0018 + point.phase) * 9;
-      drawBlob(
-        mctx,
-        point.x + wobbleX,
-        point.y + wobbleY,
-        point.r,
-        Math.min(1, point.life * 1.15)
-      );
-    }
-    trail = trail.filter((point) => point.life > 0.02);
-
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.drawImage(mask, 0, 0, W, H);
-    ctx.globalCompositeOperation = "source-over";
+    if (document.hidden || !liquidVisible) return;
+    if (now - lastLiquidFrame < 28) return;
+    lastLiquidFrame = now;
+    drawLiquid(now);
   }
 
-  resizeLiquid();
-  window.addEventListener("resize", resizeLiquid);
-  if (!reduceMotion) requestAnimationFrame(liquidFrame);
-  else {
-    // Static reveal for reduced-motion users.
-    ctx.drawImage(reveal, 0, 0, W, H);
-    mctx.clearRect(0, 0, W, H);
-    drawBlob(mctx, W / 2, H / 2, Math.max(W, H) * 0.35, 1);
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.drawImage(mask, 0, 0, W, H);
-    ctx.globalCompositeOperation = "source-over";
+  if (hero && canvas) {
+    resizeLiquid();
+    window.addEventListener("resize", resizeLiquid);
+    new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) liquidVisible = entry.isIntersecting;
+      },
+      { rootMargin: "120px" }
+    ).observe(hero);
+
+    if (!reduceMotion) {
+      requestAnimationFrame(liquidFrame);
+    } else {
+      pointer.x = W / 2;
+      pointer.y = H / 2;
+      pointer.sx = W / 2;
+      pointer.sy = H / 2;
+      drawLiquid(performance.now());
+    }
   }
 
   // Subtle parallax on the ghost lettering.
@@ -1225,14 +1271,241 @@ $$("#modChips button").forEach((chip) => {
   });
 });
 
-/* ---- Reduced-motion check for modality animations ---- */
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-if (reduceMotion) {
-  // Disable animated number counters for modality panes
-  $$("[data-target]", "#modCodePane, #modImagePane").forEach((el) => {
-    const val = el.dataset.target || "0";
-    el.textContent = val;
-  });
-}
+  /* ------------------------------------------------------------------ */
+  /*  Scroll-driven rift between agents                                  */
+  /* ------------------------------------------------------------------ */
+  /* The agent stage is sticky inside a tall track. Scroll progress maps  */
+  /* to a slot per agent; in the second half of a slot a jagged aperture  */
+  /* opens over the current panel and reveals the next one.               */
 
+  const rift = $("#agents");
+  const riftTrack = $("#riftTrack");
+  const riftStage = $("#riftStage");
+  const riftPanels = $$(".rift-panel");
+  const riftCanvas = $("#riftCanvas");
+  const riftIndexEl = $("#riftIndex");
+  const riftBar = $("#riftBar");
+  const riftRail = $$("#riftRail button");
+
+  if (rift && riftTrack && riftStage && riftCanvas && riftPanels.length) {
+    if (reduceMotion) {
+      rift.classList.add("rift--static");
+    } else {
+      const rctx = riftCanvas.getContext("2d");
+      const state = {
+        n: riftPanels.length,
+        index: 0,
+        t: 0,
+        v: 0,
+        vh: 0,
+        trackH: 0,
+        raf: 0,
+      };
+      const K = 24;
+      const SEED = 4.137;
+      const clamp01 = (value) => Math.min(1, Math.max(0, value));
+      const smooth = (a, b, x) => {
+        const p = clamp01((x - a) / (b - a));
+        return p * p * (3 - 2 * p);
+      };
+
+      let sparks = [];
+      let riftVisible = true;
+
+      function riftSize() {
+        const vh = riftStage.clientHeight || window.innerHeight;
+        state.vh = vh;
+        state.trackH = Math.round(vh * (1 + state.n * 0.86));
+        riftTrack.style.height = `${state.trackH}px`;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        riftCanvas.width = Math.round(riftStage.clientWidth * dpr);
+        riftCanvas.height = Math.round(vh * dpr);
+      }
+
+      /* one jagged edge of the tear; dir -1 is the left lip, +1 the right */
+      function edgeX(y, t, dir) {
+        const half = t * 0.56;
+        const wobble =
+          Math.sin(y * 21 + SEED * 9) * 0.55 +
+          Math.sin(y * 47 - SEED * 4.7) * 0.3 +
+          Math.sin(y * 9 + SEED * 2.1) * 0.5;
+        const amp = 0.02 + t * 0.055;
+        return clamp01(0.5 + dir * half + wobble * amp * (0.3 + t));
+      }
+
+      function drawSeam() {
+        const w = riftCanvas.width;
+        const h = riftCanvas.height;
+        rctx.clearRect(0, 0, w, h);
+        const t = state.t;
+        if (t <= 0.01) {
+          sparks = [];
+          return;
+        }
+
+        const dpr = w / Math.max(1, riftStage.clientWidth);
+        const glow = Math.sin(clamp01(t) * Math.PI);
+        const alpha = glow * (0.72 + Math.sin(performance.now() * 0.01) * 0.18);
+
+        if (sparks.length < 70) {
+          for (let i = 0; i < 3; i += 1) {
+            const dir = Math.random() < 0.5 ? -1 : 1;
+            const y = Math.random();
+            sparks.push({
+              x: edgeX(y, t, dir) * w + (Math.random() - 0.5) * 26 * dpr,
+              y: y * h,
+              vx: (Math.random() - 0.5) * 1.5 * dpr,
+              vy: (Math.random() - 0.5) * 1.6 * dpr,
+              life: 1,
+              r: (0.5 + Math.random() * 1.8) * dpr,
+            });
+          }
+        }
+
+        for (const dir of [-1, 1]) {
+          rctx.beginPath();
+          for (let i = 0; i <= K * 2; i += 1) {
+            const y = i / (K * 2);
+            const x = edgeX(y, t, dir) * w;
+            if (i === 0) rctx.moveTo(x, y * h);
+            else rctx.lineTo(x, y * h);
+          }
+          rctx.strokeStyle =
+            dir < 0 ? `rgba(94,242,255,${0.85 * alpha})` : `rgba(255,78,205,${0.85 * alpha})`;
+          rctx.lineWidth = 3.5 * dpr;
+          rctx.shadowColor = dir < 0 ? "#5ef2ff" : "#ff4ecd";
+          rctx.shadowBlur = 26 * dpr;
+          rctx.stroke();
+          rctx.shadowBlur = 0;
+          rctx.lineWidth = 0.9 * dpr;
+          rctx.strokeStyle = `rgba(255,255,255,${0.9 * alpha})`;
+          rctx.stroke();
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i -= 1) {
+          const spark = sparks[i];
+          spark.life -= 0.016;
+          spark.x += spark.vx;
+          spark.y += spark.vy;
+          spark.vy += 0.008 * dpr;
+          if (spark.life <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          rctx.globalAlpha = spark.life * alpha;
+          rctx.fillStyle = i % 3 === 0 ? "#5ef2ff" : "#ff4ecd";
+          rctx.beginPath();
+          rctx.arc(spark.x, spark.y, spark.r * (0.5 + spark.life), 0, Math.PI * 2);
+          rctx.fill();
+        }
+        rctx.globalAlpha = 1;
+
+        if (alpha > 0.2) {
+          rctx.globalAlpha = alpha * 0.5;
+          for (let i = 0; i < 3; i += 1) {
+            const y = (0.2 + Math.random() * 0.6) * h;
+            const x = edgeX(y / h, t, -1) * w;
+            const len = (0.04 + Math.random() * 0.18) * w;
+            rctx.fillStyle = i % 2 ? "rgba(255,255,255,0.6)" : "rgba(94,242,255,0.55)";
+            rctx.fillRect(x - len * 0.5, y, len, 1 * dpr);
+          }
+          rctx.globalAlpha = 1;
+        }
+      }
+
+      function applyRift() {
+        const n = state.n;
+        const slot = state.v * n;
+        const index = Math.min(n - 1, Math.max(0, Math.floor(slot)));
+        const local = slot - index;
+        let t = index >= n - 1 ? 0 : smooth(0.42, 1, local);
+        if (t > 0.999) t = 0.999;
+
+        state.index = index;
+        state.t = t;
+        riftStage.style.setProperty("--rift", t.toFixed(3));
+
+        riftPanels.forEach((panel, i) => {
+          panel.classList.toggle("is-active", i === index);
+          panel.classList.toggle("is-next", i === index + 1 && t > 0.002);
+        });
+
+        const next = riftPanels[index + 1];
+        if (next) {
+          if (t > 0.002) {
+            const points = [];
+            for (let i = 0; i <= K; i += 1) {
+              const y = i / K;
+              points.push(`${(edgeX(y, t, -1) * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`);
+            }
+            for (let i = K; i >= 0; i -= 1) {
+              const y = i / K;
+              points.push(`${(edgeX(y, t, 1) * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`);
+            }
+            next.style.clipPath = `polygon(${points.join(",")})`;
+          } else {
+            next.style.clipPath = "inset(0 50% 0 50%)";
+          }
+        }
+
+        if (riftIndexEl) riftIndexEl.textContent = String(index + 1).padStart(2, "0");
+        if (riftBar) riftBar.style.width = `${(state.v * 100).toFixed(1)}%`;
+        riftRail.forEach((button, i) => {
+          button.classList.toggle("is-on", i === index);
+          button.setAttribute("aria-selected", i === index ? "true" : "false");
+        });
+      }
+
+      function updateRift() {
+        state.raf = 0;
+        const rect = riftTrack.getBoundingClientRect();
+        const total = Math.max(1, state.trackH - state.vh);
+        const scrolled = Math.min(total, Math.max(0, -rect.top));
+        state.v = scrolled / total;
+        applyRift();
+      }
+
+      function requestRift() {
+        if (state.raf) return;
+        state.raf = requestAnimationFrame(updateRift);
+      }
+
+      function riftLoop() {
+        if (!riftVisible || document.hidden) {
+          requestAnimationFrame(riftLoop);
+          return;
+        }
+        drawSeam();
+        requestAnimationFrame(riftLoop);
+      }
+
+      riftSize();
+      applyRift();
+      requestAnimationFrame(riftLoop);
+
+      window.addEventListener("scroll", requestRift, { passive: true });
+      window.addEventListener("resize", () => {
+        riftSize();
+        requestRift();
+      });
+
+      new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) riftVisible = entry.isIntersecting;
+        },
+        { rootMargin: "240px" }
+      ).observe(rift);
+
+      riftRail.forEach((button, i) => {
+        button.addEventListener("click", () => {
+          const top = riftTrack.getBoundingClientRect().top + window.scrollY;
+          const total = Math.max(1, state.trackH - state.vh);
+          window.scrollTo({
+            top: top + total * (i / state.n),
+            behavior: "smooth",
+          });
+        });
+      });
+    }
+  }
 })();

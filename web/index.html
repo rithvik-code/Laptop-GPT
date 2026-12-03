@@ -58,6 +58,7 @@
         <div class="hero-ghost">GPT</div>
       </div>
       <canvas id="liquid" aria-hidden="true"></canvas>
+      <div class="hero-liquid-hint" aria-hidden="true"><i></i>move to distort</div>
 
       <div class="hero-content">
         <p class="eyebrow"><span class="pulse"></span> built from scratch · cpu only</p>
@@ -67,7 +68,12 @@
           the liquid reveals what's underneath.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="#playground">Try the model <span aria-hidden="true">→</span></a>
+          <a class="hero-gate" href="#agents" aria-label="01 — go to the AI agents">
+            <span class="hero-gate-num">01</span>
+            <span class="hero-gate-text">AI agents<small>enter the rift</small></span>
+            <span class="hero-gate-arrow" aria-hidden="true">→</span>
+          </a>
+          <a class="btn btn-ghost" href="#playground">Try the model</a>
           <a class="btn btn-ghost" href="#architecture">How it works</a>
         </div>
       </div>
@@ -392,47 +398,149 @@
     </aside>
   </main>
 
-  <!-- ============================ AGENTS ============================ -->
-  <section class="section" id="agents">
-    <div class="section-head">
-      <span class="kicker">AI Agents</span>
-      <h2>Modality Agents</h2>
-    </div>
-    <div class="agents-grid">
-      <div class="agent-card card" data-agent="chat">
-        <div class="card-top">
-          <span class="card-num">01</span>
-          <h3>Chat</h3>
+  <!-- ============================ AGENTS / RIFT ============================ -->
+  <section class="rift" id="agents" aria-label="AI agents">
+    <div class="rift-track" id="riftTrack">
+      <div class="rift-stage" id="riftStage">
+        <div class="rift-aurora" aria-hidden="true"></div>
+
+        <div class="rift-panels" id="riftPanels">
+          <article class="rift-panel" data-agent="chat" data-label="Chat" style="--a:#5ef2ff; --b:#8b5cf6">
+            <div class="rift-panel-inner">
+              <div class="rift-copy">
+                <span class="rift-num" aria-hidden="true">01</span>
+                <p class="rift-tag">agent 01 · language</p>
+                <h2>Chat</h2>
+                <p class="rift-desc">A decoder-only transformer you trained yourself. It continues text, holds a conversation after fine-tuning, and shows its whole vocabulary in the tokens it streams.</p>
+                <ul class="rift-specs">
+                  <li><span>weights</span><b>from scratch</b></li>
+                  <li><span>blocks</span><b>RMSNorm · RoPE · GQA</b></li>
+                  <li><span>runs on</span><b>CPU</b></li>
+                </ul>
+                <a class="btn btn-ghost rift-cta" href="#playground">Open the playground <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="rift-art" aria-hidden="true">
+                <span class="rift-glyph">◍</span>
+                <span class="rift-orb"></span>
+                <span class="rift-ring"></span>
+                <span class="rift-ring rift-ring-b"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="rift-panel" data-agent="code" data-label="Code" style="--a:#c8ff4d; --b:#5ef2ff">
+            <div class="rift-panel-inner">
+              <div class="rift-copy">
+                <span class="rift-num" aria-hidden="true">02</span>
+                <p class="rift-tag">agent 02 · code</p>
+                <h2>Code</h2>
+                <p class="rift-desc">Natural language in, Python out. The router spots a programming request, frames it as a completion, and hands you something to review and run.</p>
+                <ul class="rift-specs">
+                  <li><span>input</span><b>plain English</b></li>
+                  <li><span>output</span><b>Python</b></li>
+                  <li><span>status</span><b>review before running</b></li>
+                </ul>
+                <a class="btn btn-ghost rift-cta" href="#playground">Generate code <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="rift-art" aria-hidden="true">
+                <span class="rift-glyph rift-glyph-mono">{ }</span>
+                <span class="rift-orb"></span>
+                <span class="rift-ring"></span>
+                <span class="rift-ring rift-ring-b"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="rift-panel" data-agent="image" data-label="Image" style="--a:#ff4ecd; --b:#8b5cf6">
+            <div class="rift-panel-inner">
+              <div class="rift-copy">
+                <span class="rift-num" aria-hidden="true">03</span>
+                <p class="rift-tag">agent 03 · image</p>
+                <h2>Image</h2>
+                <p class="rift-desc">Stable Diffusion on the CPU. No rented GPU, no queue — just a few slow steps per picture, which is exactly the trade this whole project makes.</p>
+                <ul class="rift-specs">
+                  <li><span>model</span><b>SD 1.5</b></li>
+                  <li><span>steps</span><b>up to 15</b></li>
+                  <li><span>device</span><b>CPU</b></li>
+                </ul>
+                <a class="btn btn-ghost rift-cta" href="#playground">Open image panel <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="rift-art" aria-hidden="true">
+                <span class="rift-glyph">◒</span>
+                <span class="rift-orb"></span>
+                <span class="rift-ring"></span>
+                <span class="rift-ring rift-ring-b"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="rift-panel" data-agent="audio" data-label="Audio" style="--a:#8b5cf6; --b:#ff4ecd">
+            <div class="rift-panel-inner">
+              <div class="rift-copy">
+                <span class="rift-num" aria-hidden="true">04</span>
+                <p class="rift-tag">agent 04 · audio</p>
+                <h2>Audio</h2>
+                <p class="rift-desc">Text becomes speech locally with MeloTTS. The modality is the same idea as chat: a model on your desk, answering in a different medium.</p>
+                <ul class="rift-specs">
+                  <li><span>engine</span><b>MeloTTS</b></li>
+                  <li><span>format</span><b>wav</b></li>
+                  <li><span>latency</span><b>local</b></li>
+                </ul>
+                <a class="btn btn-ghost rift-cta" href="#playground">Make it speak <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="rift-art" aria-hidden="true">
+                <span class="rift-glyph">◉</span>
+                <span class="rift-orb"></span>
+                <span class="rift-waves"><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="rift-ring"></span>
+                <span class="rift-ring rift-ring-b"></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="rift-panel" data-agent="research" data-label="Research" style="--a:#ff8c3c; --b:#5ef2ff">
+            <div class="rift-panel-inner">
+              <div class="rift-copy">
+                <span class="rift-num" aria-hidden="true">05</span>
+                <p class="rift-tag">agent 05 · research</p>
+                <h2>Research</h2>
+                <p class="rift-desc">Give it a topic and it writes a short, structured summary grounded in what it was trained on — a small model's honest version of looking something up.</p>
+                <ul class="rift-specs">
+                  <li><span>method</span><b>local generation</b></li>
+                  <li><span>length</span><b>3–5 short paragraphs</b></li>
+                  <li><span>caveat</span><b>may be wrong</b></li>
+                </ul>
+                <a class="btn btn-ghost rift-cta" href="#playground">Start a report <span aria-hidden="true">→</span></a>
+              </div>
+              <div class="rift-art" aria-hidden="true">
+                <span class="rift-glyph">✦</span>
+                <span class="rift-orb"></span>
+                <span class="rift-ring"></span>
+                <span class="rift-ring rift-ring-b"></span>
+              </div>
+            </div>
+          </article>
         </div>
-        <p class="card-p">Decoder-only transformer trained from scratch</p>
-      </div>
-      <div class="agent-card card" data-agent="code">
-        <div class="card-top">
-          <span class="card-num">02</span>
-          <h3>Code</h3>
+
+        <canvas class="rift-seam" id="riftCanvas" aria-hidden="true"></canvas>
+
+        <div class="rift-hud">
+          <div class="rift-hud-left">
+            <span class="kicker">02 — the agents</span>
+            <div class="rift-counter"><b id="riftIndex">01</b><span id="riftTotal">/ 05</span></div>
+          </div>
+          <div class="rift-rail" id="riftRail" role="tablist" aria-label="Agents">
+            <button type="button" class="is-on" data-target="0" role="tab" aria-selected="true">01 <span>Chat</span></button>
+            <button type="button" data-target="1" role="tab" aria-selected="false">02 <span>Code</span></button>
+            <button type="button" data-target="2" role="tab" aria-selected="false">03 <span>Image</span></button>
+            <button type="button" data-target="3" role="tab" aria-selected="false">04 <span>Audio</span></button>
+            <button type="button" data-target="4" role="tab" aria-selected="false">05 <span>Research</span></button>
+          </div>
+          <div class="rift-hud-right">
+            <span class="rift-hint">scroll to tear through</span>
+            <div class="rift-progress" aria-hidden="true"><i id="riftBar"></i></div>
+          </div>
         </div>
-        <p class="card-p">Python code generation from natural language</p>
-      </div>
-      <div class="agent-card card" data-agent="image">
-        <div class="card-top">
-          <span class="card-num">03</span>
-          <h3>Image</h3>
-        </div>
-        <p class="card-p">CPU-local Stable Diffusion generation</p>
-      </div>
-      <div class="agent-card card" data-agent="audio">
-        <div class="card-top">
-          <span class="card-num">04</span>
-          <h3>Audio</h3>
-        </div>
-        <p class="card-p">Text-to-speech with local TTS</p>
-      </div>
-      <div class="agent-card card" data-agent="research">
-        <div class="card-top">
-          <span class="card-num">05</span>
-          <h3>Research</h3>
-        </div>
-        <p class="card-p">Attention is all you need — summarized</p>
       </div>
     </div>
   </section>
