@@ -842,46 +842,54 @@ const sidepanelToggle = $("#sidepanelToggle");
 const sidepanelClose = $("#sidepanelClose");
 const sidepanel = $("#sidepanel");
 
-function toggleSidepanel(open) {
-  if (open) {
+// Minimal: start closed
+sidepanel.style.transform = "translateX(-100%)";
+sidepanel.classList.remove("open");
+sidepanel.setAttribute("aria-hidden", "true");
+sidepanelToggle.setAttribute("aria-label", "Open modality panel");
+
+// Toggle open/close
+sidepanelToggle.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (sidepanel.classList.contains("open")) {
+    sidepanel.style.transform = "translateX(-100%)";
+    sidepanel.classList.remove("open");
+    sidepanel.setAttribute("aria-hidden", "true");
+    sidepanelToggle.setAttribute("aria-label", "Open modality panel");
+  } else {
     sidepanel.style.transform = "translateX(0)";
+    sidepanel.classList.add("open");
     sidepanel.setAttribute("aria-hidden", "false");
     sidepanelToggle.setAttribute("aria-label", "Close modality panel");
-  } else {
+  }
+});
+
+// Close on Escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sidepanel.classList.contains("open")) {
     sidepanel.style.transform = "translateX(-100%)";
+    sidepanel.classList.remove("open");
     sidepanel.setAttribute("aria-hidden", "true");
     sidepanelToggle.setAttribute("aria-label", "Open modality panel");
   }
-}
-
-// Toggle on button click
-sidepanelToggle.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const isOpen = !sidepanel.classList.contains("open");
-  toggleSidepanel(isOpen);
-  sidepanel.classList.toggle("open", isOpen);
 });
 
-// Close on escape key
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && sidepanel.classList.contains("open")) {
-    toggleSidepanel(false);
-    sidepanel.classList.remove("open");
-  }
-});
-
-// Close on close button
+// Close button
 sidepanelClose.addEventListener("click", (e) => {
   e.stopPropagation();
-  toggleSidepanel(false);
+  sidepanel.style.transform = "translateX(-100%)";
   sidepanel.classList.remove("open");
+  sidepanel.setAttribute("aria-hidden", "true");
+  sidepanelToggle.setAttribute("aria-label", "Open modality panel");
 });
 
 // Click outside panel to close
 sidepanel.addEventListener("click", (e) => {
   if (e.target === sidepanel) {
-    toggleSidepanel(false);
+    sidepanel.style.transform = "translateX(-100%)";
     sidepanel.classList.remove("open");
+    sidepanel.setAttribute("aria-hidden", "true");
+    sidepanelToggle.setAttribute("aria-label", "Open modality panel");
   }
 });
 
@@ -1174,13 +1182,40 @@ async function sidepanelResearchRun() {
   }
 }
 
-/* Tab-specific generate button handlers (sidepanel) */
-sidepanelToggle.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const isOpen = !sidepanel.classList.contains("open");
-  toggleSidepanel(isOpen);
-  sidepanel.classList.toggle("open", isOpen);
+// Close on escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sidepanel.classList.contains("open")) {
+    sidepanel.style.transform = "translateX(-100%)";
+    sidepanel.classList.remove("open");
+    sidepanel.setAttribute("aria-hidden", "true");
+    sidepanelToggle.setAttribute("aria-label", "Open modality panel");
+  }
 });
+
+// Close on close button
+sidepanelClose.addEventListener("click", (e) => {
+  e.stopPropagation();
+  sidepanel.style.transform = "translateX(-100%)";
+  sidepanel.classList.remove("open");
+  sidepanel.setAttribute("aria-hidden", "true");
+  sidepanelToggle.setAttribute("aria-label", "Open modality panel");
+});
+
+// Click outside panel to close
+sidepanel.addEventListener("click", (e) => {
+  if (e.target === sidepanel) {
+    sidepanel.style.transform = "translateX(-100%)";
+    sidepanel.classList.remove("open");
+    sidepanel.setAttribute("aria-hidden", "true");
+    sidepanelToggle.setAttribute("aria-label", "Open modality panel");
+  }
+});
+
+// Initialize sidepanel to closed state on page load
+sidepanel.style.transform = "translateX(-100%)";
+sidepanel.classList.remove("open");
+sidepanel.setAttribute("aria-hidden", "true");
+sidepanelToggle.setAttribute("aria-label", "Open modality panel");
 
 /* ---- Keep existing chips working for the modality prompt ---- */
 $$("#modChips button").forEach((chip) => {
