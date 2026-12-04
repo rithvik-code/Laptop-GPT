@@ -38,6 +38,7 @@
       <a href="#training">Training</a>
       <a href="#playground">Playground</a>
       <a href="#agents">Agents</a>
+      <a href="#studio">Studio</a>
     </nav>
     <div class="status" id="status" title="Model server status">
       <span class="status-dot" id="statusDot"></span>
@@ -421,6 +422,66 @@
     </div>
   </section>
 
+  <!-- ============================ STUDIO ============================ -->
+  <section class="studio" id="studio" aria-label="Model studio">
+    <div class="section-head reveal studio-head">
+      <span class="kicker">05 — the observatory</span>
+      <h2>Watch it run.<br /><span class="grad">Nothing here is faked.</span></h2>
+      <p class="section-lede">
+        The same checkpoints, agents and documents the rest of this page uses, with their
+        readings exposed. Where a number cannot be measured the panel says so instead of
+        inventing one.
+      </p>
+      <div class="studio-tools">
+        <button class="st-toggle" id="stSound" type="button" aria-pressed="false">♪ sound off</button>
+        <span class="st-live"><i class="live-dot"></i><span id="stLive">idle</span></span>
+      </div>
+    </div>
+
+    <div class="studio-shell reveal">
+      <aside class="studio-rail" aria-label="Studio instruments">
+        <div class="studio-group">
+          <span>live</span>
+          <button type="button" data-view="observatory" class="is-on" aria-selected="true">Observatory</button>
+          <button type="button" data-view="signal" aria-selected="false">Signal</button>
+          <button type="button" data-view="weather" aria-selected="false">Weather</button>
+          <button type="button" data-view="missions" aria-selected="false">Missions</button>
+        </div>
+        <div class="studio-group">
+          <span>training</span>
+          <button type="button" data-view="replay" aria-selected="false">Replay</button>
+          <button type="button" data-view="timemachine" aria-selected="false">Time machine</button>
+        </div>
+        <div class="studio-group">
+          <span>models</span>
+          <button type="button" data-view="arena" aria-selected="false">Arena</button>
+          <button type="button" data-view="knowledge" aria-selected="false">Knowledge map</button>
+          <button type="button" data-view="xray" aria-selected="false">X-ray</button>
+        </div>
+        <div class="studio-group">
+          <span>workbench</span>
+          <button type="button" data-view="handoff" aria-selected="false">Handoff</button>
+          <button type="button" data-view="codelab" aria-selected="false">Code lab</button>
+          <button type="button" data-view="circuit" aria-selected="false">Circuit</button>
+          <button type="button" data-view="branches" aria-selected="false">Branches</button>
+        </div>
+        <div class="studio-group">
+          <span>play</span>
+          <button type="button" data-view="remix" aria-selected="false">Remix wall</button>
+          <button type="button" data-view="promptdj" aria-selected="false">Prompt DJ</button>
+          <button type="button" data-view="finale" aria-selected="false">Finale</button>
+        </div>
+      </aside>
+      <div class="studio-stage" id="studioStage" tabindex="-1" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <div class="finale" id="stFinale" hidden role="dialog" aria-modal="true" aria-label="Live model show">
+    <div class="finale-wash" aria-hidden="true"></div>
+    <button class="finale-close" type="button" aria-label="Close the finale">✕</button>
+    <div class="finale-stage"></div>
+  </div>
+
   <footer class="footer">
     <div class="footer-left">
       <span class="brand-mark">◈</span>
@@ -431,6 +492,8 @@
   </footer>
 
   <script src="/static/agents.js" defer></script>
+  <script src="/static/studio.js" defer></script>
+  <script src="/static/studio2.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

@@ -157,3 +157,59 @@ def complete(
             timeout=timeout,
         )
     ).strip()
+
+
+def vision_available() -> bool:
+    return available()
+
+
+def describe_image(
+    image_base64: str,
+    question: str = "What is on this screen?",
+    timeout: float = 45.0,
+) -> str:
+    """Ask Gemini about one PNG. Only called after an explicit capture."""
+    token = key()
+    if token is None:
+        raise RuntimeError(
+            "no GEMINI_API_KEY configured, and this machine has no local vision model"
+        )
+    body = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"text": (question or "Describe what is on this screen.").strip()},
+                    {"inline_data": {"mime_type": "image/png", "data": image_base64}},
+                ],
+            }
+        ],
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600, "topP": 0.9},
+    }
+    url = f"{BASE}/models/{model_name()}:generateContent"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": token},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        raise RuntimeError(f"gemini vision HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"gemini unreachable: {exc.reason}") from exc
+
+    texts = []
+    for candidate in payload.get("candidates", []):
+        for part in (candidate.get("content") or {}).get("parts", []):
+            if part.get("thought"):
+                continue
+            if part.get("text"):
+                texts.append(part["text"])
+    if not texts:
+        blocked = payload.get("promptFeedback", {}).get("blockReason")
+        raise RuntimeError(f"gemini returned no description{f' ({blocked})' if blocked else ''}")
+    return "".join(texts).strip()

@@ -63,6 +63,11 @@ def apply_rope(
     return torch.stack((o1, o2), dim=-1).flatten(-2)
 
 
+# Set while `capture_attention` runs: one 2-D attention matrix per layer, real
+# softmax weights from this forward pass (not a reconstruction).
+_CAPTURE: list | None = None
+
+
 class CausalSelfAttention(nn.Module):
     def __init__(self, cfg: GPTConfig):
         super().__init__()
@@ -96,6 +101,16 @@ class CausalSelfAttention(nn.Module):
             repeat = self.n_head // self.n_kv_head
             k = k.repeat_interleave(repeat, dim=1)
             v = v.repeat_interleave(repeat, dim=1)
+
+        if _CAPTURE is not None:
+            # Same math as F.scaled_dot_product_attention above, kept eager only
+            # so the weights exist to look at. Averages over the query heads.
+            with torch.no_grad():
+                scores = (q @ k.transpose(-2, -1)) * (self.head_dim**-0.5)
+                size = scores.shape[-1]
+                mask = torch.ones(size, size, dtype=torch.bool, device=scores.device).tril()
+                scores = scores.masked_fill(~mask, float("-inf"))
+                _CAPTURE.append(scores.softmax(dim=-1).mean(dim=1)[0].to(torch.float32))
 
         y = F.scaled_dot_product_attention(
             q,
@@ -318,3 +333,19 @@ class GPT(nn.Module):
         finally:
             if was_training:
                 self.train()
+
+
+def capture_attention(model: "GPT", ids: list[int]) -> list:
+    """Return real attention weights: one (t, t) matrix per layer, mean over heads.
+
+    Runs a single forward pass with the capture list armed, so the matrices are
+    the model's own softmax outputs rather than a reconstruction after the fact.
+    """
+    global _CAPTURE
+    _CAPTURE = []
+    try:
+        with torch.no_grad():
+            model(torch.tensor([ids], dtype=torch.long))
+        return list(_CAPTURE)
+    finally:
+        _CAPTURE = None

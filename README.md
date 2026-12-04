@@ -254,6 +254,37 @@ See `SCALING.md` for the concrete recipe, costs, and data sources.
 
 ---
 
+## Studio — the observation deck
+
+The page ends in a studio (`#studio`) that exposes the parts the marketing
+sections summarise. Every panel reads a real endpoint; when a reading is not
+available it says so.
+
+| Instrument | What it reads | Honesty note |
+|---|---|---|
+| Observatory | `/api/observatory` — checkpoint, step, params, CPU %, memory, request count, tokens generated, active agent, engine labels | CPU is a 150 ms `psutil` sample; memory is the whole machine |
+| Training replay | `/api/replay` — `metrics.csv` rows with a scrubber | The log stores no sample text; samples are generated live and labelled as such |
+| Time machine | `/api/checkpoints`, `/api/checkpoints/compare` | Loads each `.pt` from disk; never writes to them |
+| Arena | `/api/arena` | Each agent fails independently; code is proposed, never executed |
+| Knowledge map | `/api/knowledge` — the chunks the Research agent retrieves | Excerpts are verbatim file slices |
+| X-ray | `/api/xray` — real attention weights from the shipped checkpoint | Mean over query heads, one forward pass |
+| Signal | `/api/agent/stream` token arrivals | Waveform and particles are decorative; probabilities are not streamed |
+| Weather | `/api/weather` — cosine coverage, context fit, last run, fiction guard | Descriptive signals, not a calibrated confidence score |
+| Handoff | `/api/handoff` (SSE) — research → chat → code | The code step is proposed only |
+| Code lab | `/api/codelab/generate`, `/api/codelab/run` | 15 s timeout, isolated interpreter, import allowlist — **not an OS sandbox** |
+| Remix wall | `/api/generate-image` (SD-Turbo) | Four CPU renders, then an optional remix |
+| Prompt DJ | pure text mixing | No embedding interpolation |
+| Branches | `localStorage` | Fork, rename, delete; server keeps nothing |
+| Circuit builder | `/api/arena`, one step at a time | Steps are inspectable, retryable, skippable |
+| Storefront of sound | WebAudio | Muted by default, never autoplays, respects reduced motion |
+| Finale | `/api/replay` + a live chat stream | Full screen, Esc closes |
+
+Cloud engines (Groq, then Gemini) are optional: put `GROQ_API_KEY` and/or
+`GEMINI_API_KEY` in `.env` (see `.env.example`). Without keys everything runs on
+the local checkpoints. `/api/vision` describes a screenshot only when Gemini is
+keyed — there is no local vision model in this checkout, and the endpoint says
+so instead of guessing.
+
 ## Limitations
 
 - A 7–14M parameter model trained on a laptop has very limited knowledge. It

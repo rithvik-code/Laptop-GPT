@@ -37,8 +37,11 @@ _lock = threading.Lock()
 _cache: dict[str, Any] = {}
 
 TEXT_CANDIDATES = (
-    ("qwen3-0.6b", "Qwen3-0.6B", "Qwen3ForCausalLM"),
+    # Newer first, as the module docstring says: Qwen3.5-0.8B is the better
+    # model and is Apache-2.0, and it beats Qwen3-0.6B on every published
+    # benchmark. The older folder stays as a fallback if the class will not load.
     ("qwen3.5-0.8b", "Qwen3.5-0.8B", "Qwen3_5ForConditionalGeneration"),
+    ("qwen3-0.6b", "Qwen3-0.6B", "Qwen3ForCausalLM"),
 )
 
 FICTION_RE = re.compile(
@@ -513,6 +516,14 @@ def _split_system(messages: list[dict[str, str]]) -> tuple[str, list[dict[str, s
     return system, turns
 
 
+_ENGINE: dict[str, str] = {}
+
+
+def last_engine(agent: str) -> str | None:
+    """Engine that actually produced the most recent answer for an agent."""
+    return _ENGINE.get(agent)
+
+
 def engine_label(agent: str = "chat") -> str:
     """Name the engine a call would use right now."""
     if cloud.available():
@@ -550,9 +561,11 @@ def stream_chat(agent: str, message: str, history=None) -> Iterator[str]:
             if sent:
                 raise
         if sent:
+            _ENGINE["chat"] = str(cloud.label("chat"))
             return
 
     model, tokenizer, _label = text_model()
+    _ENGINE["chat"] = f"{_label} · local"
     yield from _stream(model, tokenizer, messages, max_new_tokens=220, temperature=0.6)
 
 
@@ -584,8 +597,18 @@ def stream_research(message: str, history=None) -> tuple[list[dict[str, str]], I
     ]
     if cloud.available():
         system, turns = _split_system(messages)
-        return passages, cloud.stream("research", system, turns, max_tokens=2048, temperature=0.4)
+        pieces: list[str] = []
+        try:
+            pieces = list(cloud.stream("research", system, turns, max_tokens=2048, temperature=0.4))
+        except Exception as exc:  # noqa: BLE001
+            print(f"cloud research unavailable: {exc}", flush=True)
+        if pieces:
+            # Research answers are short; buffering lets a silent cloud failure
+            # fall through to the local model instead of returning nothing.
+            _ENGINE["research"] = f"bge-small + {cloud.label('research')}"
+            return passages, iter(pieces)
     model, tokenizer, _label = text_model()
+    _ENGINE["research"] = f"bge-small + {_label} · local"
     return passages, _stream(model, tokenizer, messages, max_new_tokens=240, temperature=0.4)
 
 
@@ -627,7 +650,8 @@ def write_code(message: str, history=None) -> tuple[str, str, str]:
                 cloud.complete("code", system, turns, max_tokens=4096, temperature=0.2)
             )
             if code:
-                return code, run_python(code), str(cloud.label("code"))
+                _ENGINE["code"] = str(cloud.label("code"))
+                return code, run_python(code), _ENGINE["code"]
         except Exception as exc:  # noqa: BLE001
             print(f"cloud code unavailable: {exc}", flush=True)
 
@@ -637,7 +661,31 @@ def write_code(message: str, history=None) -> tuple[str, str, str]:
     code = clean_code("".join(parts))
     output = run_python(code)
     name = label if "Coder" in label else "Qwen2.5-Coder-0.5B"
-    return code, output, f"{name} · local"
+    _ENGINE["code"] = f"{name} · local"
+    return code, output, _ENGINE["code"]
+
+
+def write_code_only(message: str, history=None) -> tuple[str, str]:
+    """Generate Python without running it, for a review step before execution."""
+    if cloud.available():
+        system, turns = _split_system(agent_messages("code", message, history))
+        try:
+            code = clean_code(
+                cloud.complete("code", system, turns, max_tokens=4096, temperature=0.2)
+            )
+            if code:
+                _ENGINE["code"] = str(cloud.label("code"))
+                return code, _ENGINE["code"]
+        except Exception as exc:  # noqa: BLE001
+            print(f"cloud code unavailable: {exc}", flush=True)
+
+    model, tokenizer, label = code_model()
+    parts = list(
+        _stream(model, tokenizer, agent_messages("code", message, history), max_new_tokens=420, temperature=0.2)
+    )
+    name = label if "Coder" in label else "Qwen2.5-Coder-0.5B"
+    _ENGINE["code"] = f"{name} · local"
+    return clean_code("".join(parts)), _ENGINE["code"]
 
 
 # ---------------------------------------------------------------------------
