@@ -58,7 +58,8 @@ def _history(items):
 
 
 def _engine(agent: str) -> str:
-    return local.engine_label(agent)
+    # What actually answered last (rules, local model or cloud), not what would answer now.
+    return local.last_engine(agent) or local.engine_label(agent)
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -691,7 +692,8 @@ def api_agent_stream(req: AgentStreamRequest) -> StreamingResponse:
                 )
                 return
 
-            engine = _engine("chat")
+            # A quick rule reply must not be labelled with the cloud model that never ran.
+            engine = "local library (rules)" if local.quick_chat(message) else _engine("chat")
             yield _sse({"meta": {"engine": engine}})
             started = time.perf_counter()
             for token in local.stream_chat("chat", message, history):

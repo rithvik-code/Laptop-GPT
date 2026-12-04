@@ -489,7 +489,7 @@ CHAT_SYSTEM = (
 # takes tens of seconds to do it. These replies are cheap, instant and true.
 QUICK_CHAT: tuple[tuple[str, str], ...] = (
     (
-        r"(?:hi|hey+|hello+|yo|hiya|howdy|sup|good (?:morning|afternoon|evening))[!. ]*",
+        r"^(?:hi|hey+|hello+|yo|hiya|howdy|sup|good (?:morning|afternoon|evening))[!. ]*$",
         "Hey Rithvik. What do you need?",
     ),
     (
@@ -500,7 +500,13 @@ QUICK_CHAT: tuple[tuple[str, str], ...] = (
         r"\bwho am i\b|\bwhat(?:'s| is) my name\b|\bdo you know me\b",
         "You're Rithvik. You built me, and I work for you.",
     ),
-    (r"\bthanks\b|\bthank you\b|\bcheers\b", "Anytime, Rithvik."),
+        (
+        r"\bwho are you\b|\bwhat are you\b|\byour name\b",
+        "I'm Scotch, a small local assistant Rithvik built to run on this laptop.",
+    ),
+    (
+        r"\bthanks\b|\bthank you\b|\bcheers\b", "Anytime, Rithvik."
+    ),
     (r"\bhow are you\b", "Running fine. What do you need?"),
 )
 
