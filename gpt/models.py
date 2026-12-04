@@ -474,12 +474,46 @@ def paint(prompt: str, steps: int = 3) -> tuple[str, float]:
 # ---------------------------------------------------------------------------
 
 CHAT_SYSTEM = (
-    "You are the Chat agent on LaptopGPT, a page about a 6.5M-parameter transformer "
-    "trained from scratch on one laptop CPU. Answer briefly and concretely (at most about "
-    "120 words) about that model, its training run, and the ideas under the hood. Never write "
-    "stories, poems or fiction, and never continue a scene. If you are unsure, say so plainly. "
-    "Do not claim to browse the web."
+    "You are Scotch, the local assistant Rithvik built on LaptopGPT. You work for Rithvik, "
+    "and the person typing is Rithvik. Answer only what he asked, in one or two short "
+    "sentences, then stop. Do not introduce yourself, list your abilities or describe your "
+    "architecture unless he asks. The page's own checkpoint is a 6.5M-parameter transformer "
+    "trained from scratch on one laptop CPU, but you may be answering on a larger model "
+    "through the server, so never state your own size, benchmarks or internals as fact -- if "
+    "asked, say you are not sure. Never write stories, poems or fiction, never invent facts or "
+    "sources, and never claim to browse the web."
 )
+
+# Short social turns go to the rule brain, not the model: a 0.8B checkpoint invents an
+# identity when asked "hey" (it has claimed to be a 6.5B model trained on LLaMA data) and
+# takes tens of seconds to do it. These replies are cheap, instant and true.
+QUICK_CHAT: tuple[tuple[str, str], ...] = (
+    (
+        r"(?:hi|hey+|hello+|yo|hiya|howdy|sup|good (?:morning|afternoon|evening))[!. ]*",
+        "Hey Rithvik. What do you need?",
+    ),
+    (
+        r"\bwho (?:made|built|created) (?:you|this)|\byour (?:maker|creator)\b|\bwho do you work for\b",
+        "Rithvik built me. I'm Scotch, and I work for him.",
+    ),
+    (
+        r"\bwho am i\b|\bwhat(?:'s| is) my name\b|\bdo you know me\b",
+        "You're Rithvik. You built me, and I work for you.",
+    ),
+    (r"\bthanks\b|\bthank you\b|\bcheers\b", "Anytime, Rithvik."),
+    (r"\bhow are you\b", "Running fine. What do you need?"),
+)
+
+
+def quick_chat(message: str) -> str | None:
+    """A true one-liner for short social turns, or None to use the model."""
+    text = (message or "").strip().lower()
+    if not text or len(text) > 60:
+        return None
+    for pattern, reply in QUICK_CHAT:
+        if re.search(pattern, text):
+            return reply
+    return None
 
 CODE_SYSTEM = (
     "You write small, complete, runnable Python 3. Reply with exactly one ```python code "
@@ -548,6 +582,12 @@ def cloud_status() -> dict[str, Any]:
 
 def stream_chat(agent: str, message: str, history=None) -> Iterator[str]:
     """Yield answer tokens: a free cloud provider when keyed, else the local model."""
+    if agent == "chat":
+        quick = quick_chat(message)
+        if quick:
+            _ENGINE["chat"] = "local library (rules)"
+            yield quick
+            return
     messages = agent_messages(agent, message, history)
     if cloud.available():
         system, turns = _split_system(messages)

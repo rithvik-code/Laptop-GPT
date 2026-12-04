@@ -375,23 +375,18 @@ def chat_reply(
     if not low:
         return {"reply": "Ask me anything about the model on this page.", "chips": CHAT_CHIPS}
 
-    if re.fullmatch(r"(hi|hey|hello|yo|hiya|howdy|sup|good (morning|afternoon|evening))[!. ]*", low):
-        return {
-            "reply": (
-                "Hey. I'm the Chat agent for this page -- a small local assistant, not a cloud "
-                "model. I can answer for the checkpoint, the training run, and the ideas under "
-                "the hood."
-            ),
-            "chips": CHAT_CHIPS,
-        }
+    if re.fullmatch(r"(hi|hey+|hello+|yo|hiya|howdy|sup|good (morning|afternoon|evening))[!. ]*", low):
+        return {"reply": "Hey Rithvik. What do you need?", "chips": CHAT_CHIPS}
+
+    if re.search(r"\bwho (made|built|created) (you|this)|\byour (maker|creator)\b|\bwho do you work for\b", low):
+        return {"reply": "Rithvik built me. I'm Scotch, and I work for him.", "chips": CHAT_CHIPS}
+
+    if re.search(r"\bwho am i\b|\bwhat('s| is) my name\b|\bdo you know me\b", low):
+        return {"reply": "You're Rithvik. You built me, and I work for you.", "chips": CHAT_CHIPS}
 
     if re.search(r"\b(who|what) are you\b|\byour name\b|\bare you (chatgpt|gpt-4|claude|human)\b", low):
         return {
-            "reply": (
-                "I'm the site assistant for LaptopGPT. No cloud model behind me: I answer from a "
-                "local library about this checkpoint, and every other agent next to me runs on "
-                "this machine too."
-            ),
+            "reply": "I'm Scotch, a small local assistant Rithvik built to run on this laptop.",
             "chips": CHAT_CHIPS,
         }
 
